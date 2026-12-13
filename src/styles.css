@@ -56,7 +56,7 @@ html {
 
 html[data-theme='anime'] {
   /* Cel paint: a deep navy line, cream instead of white, and flat saturated colour. */
-  --bg: #c3b4f2;
+  --bg: #ffe3ad;
   --ink: #1b1740;
   --soft: #554e80;
   --card: #fff6e0;
@@ -113,6 +113,9 @@ html[data-theme='anime'] {
   --wheel-dot: #ffd23c;
   --wheel-hub: #fff6e0;
   --wheel-text: #1b1740;
+  /* A colour filter for Kara and the reviewers, and the colour of Kara's hard shadow. */
+  --char: saturate(1);
+  --char-shadow: rgba(27, 23, 64, 0.22);
   --body: 'Zen Maru Gothic', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
@@ -1778,6 +1781,10 @@ html[data-theme='anime'] .fx-spark:nth-child(3n + 1)::after {
     inset: -220px;
     overflow: visible;
   }
+  /* The effect spills past the wheel; it must not make the page taller than the window. */
+  .app {
+    overflow: clip;
+  }
   .fx-rays {
     width: min(132%, 112dvh, 980px);
   }
@@ -1957,8 +1964,10 @@ html[data-theme='zen'] .theme-card.on {
 
 /* Pastel: soft and cute, a thinner line, lavender shadows, nothing loud. */
 html[data-skin='pastel'] {
-  --bg: #f1e4f3;
+  --bg: #fff3df;
   --ink: #4a4370;
+  --char: saturate(0.66) brightness(1.07) contrast(0.93);
+  --char-shadow: rgba(143, 127, 196, 0.4);
   --soft: #7d77a3;
   --card: #fffaf3;
   --navy: #8f7fc4;
@@ -2017,8 +2026,10 @@ html[data-skin='pastel'] {
 /* Midnight: late-90s street racing after dark. Black paint, chrome type, a neon underglow. */
 html[data-skin='midnight'] {
   color-scheme: dark;
-  --bg: #0b0b14;
+  --bg: #2a1038;
   --ink: #f1efff;
+  --char: hue-rotate(-14deg) saturate(1.25) contrast(1.06) brightness(0.9);
+  --char-shadow: rgba(255, 46, 136, 0.85);
   --soft: #a3a0c6;
   --card: #171629;
   --navy: #12111f;
@@ -2077,8 +2088,10 @@ html[data-skin='midnight'] {
 
 /* City Pop: an 80s record sleeve. A coral sunset running down into a teal sea. */
 html[data-skin='citypop'] {
-  --bg: #fbe3b8;
+  --bg: #4fb3b8;
   --ink: #16305c;
+  --char: sepia(0.3) saturate(1.3) hue-rotate(-6deg);
+  --char-shadow: rgba(22, 48, 92, 0.26);
   --soft: #4f6690;
   --card: #fff8ea;
   --navy: #16305c;
@@ -2119,4 +2132,110 @@ html[data-skin='midnight'] .app::before {
   background-image:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='260'%3E%3Cg fill='%23f1efff'%3E%3Cpath d='M38 30l3 10 10 3-10 3-3 10-3-10-10-3 10-3z' opacity='.8'/%3E%3Cpath d='M170 150l2 7 7 2-7 2-2 7-2-7-7-2 7-2z' opacity='.6'/%3E%3Cpath d='M110 226l1.5 5 5 1.5-5 1.5-1.5 5-1.5-5-5-1.5 5-1.5z' opacity='.45'/%3E%3Ccircle cx='150' cy='52' r='1.4' opacity='.7'/%3E%3Ccircle cx='52' cy='168' r='1.1' opacity='.55'/%3E%3Ccircle cx='196' cy='226' r='1.6' opacity='.5'/%3E%3Ccircle cx='96' cy='104' r='1' opacity='.5'/%3E%3C/g%3E%3C/svg%3E"),
     var(--page);
+}
+
+/* ---------- Characters take a colour filter from the theme ---------- */
+
+html[data-theme='anime'] .kara {
+  filter: var(--char) drop-shadow(3px 3px 0 var(--char-shadow));
+}
+html[data-theme='anime'] .reviews-tab img,
+html[data-theme='anime'] .reviews-chibi {
+  filter: var(--char);
+}
+
+/* ---------- The page background, made safe for browsers with a bar at the bottom ----------
+   WebKit can leave a fixed layer short of the bottom of the screen when its bar sits there.
+   So the page is also painted on the root, which always reaches the edge, and the fixed layers
+   are sized by the tallest the window can be. */
+html[data-theme='anime'] {
+  min-height: 100%;
+  background-color: var(--bg);
+  background-image: var(--page);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+}
+html[data-theme='zen'] {
+  background-color: var(--bg);
+}
+html[data-theme='anime'] body {
+  background: transparent;
+}
+@supports (height: 100lvh) {
+  html[data-theme='anime'] .app::before,
+  html[data-theme='anime'] body::after {
+    bottom: auto;
+    height: 100lvh;
+  }
+}
+
+/* ---------- The reviewer pops out and says a line after a spin ---------- */
+
+.reviewer-say {
+  position: absolute;
+  right: 44px;
+  bottom: 30px;
+  z-index: 3;
+  max-width: min(216px, 64%);
+  padding: 7px 11px 8px;
+  text-align: left;
+  font-size: 13.5px;
+  line-height: 1.3;
+  color: var(--ink);
+  cursor: pointer;
+  transform-origin: 100% 100%;
+  animation: say-in 0.45s cubic-bezier(0.2, 1.3, 0.4, 1) 0.7s both;
+}
+.reviewer-say-name {
+  display: block;
+  font-size: 11px;
+  color: var(--soft);
+}
+@keyframes say-in {
+  from {
+    opacity: 0;
+    transform: translateX(22px) scale(0.6);
+  }
+}
+@keyframes nod {
+  50% {
+    rotate: 6deg;
+  }
+}
+.reviews-tab.talking img {
+  animation: peek 0.7s cubic-bezier(0.2, 1.3, 0.4, 1) both, nod 0.9s ease-in-out 0.9s 4;
+}
+html[data-theme='anime'] .reviewer-say {
+  background: var(--card);
+  border: var(--bw2) solid var(--line);
+  border-radius: 14px 14px 4px 14px;
+  box-shadow: 3px 3px 0 var(--shade);
+}
+html[data-theme='anime'] .reviewer-say-name {
+  font-weight: 700;
+}
+html[data-theme='zen'] .reviewer-say {
+  background: var(--card);
+  border: 1px solid var(--ink);
+  letter-spacing: 0.02em;
+}
+@media (min-width: 900px) {
+  /* On a wide window the reviewer waits at the edge, so the bubble sits just under it. */
+  .reviewer-say {
+    position: fixed;
+    right: 14px;
+    bottom: 6px;
+    max-width: 330px;
+    padding: 5px 11px 6px;
+    transform-origin: 100% 0;
+  }
+  html[data-theme='anime'] .reviewer-say {
+    border-radius: 14px 4px 14px 14px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .reviewer-say,
+  .reviews-tab.talking img {
+    animation: none;
+  }
 }

@@ -12,7 +12,7 @@ import { loadSiteConfig } from './core/config'
 import { LookupError, fetchNearby, geocodeZip, labelFor } from './core/osm'
 import { parseQuery } from './core/parser'
 import { HISTORY_LIMIT, RADIUS_CHOICES, WHEEL_MAX, loadSettings, saveSettings, wheelCount } from './core/storage'
-import { newestVideosUrl, REVIEWERS, reviewSearchUrl } from './core/reviews'
+import { newestVideosUrl, REVIEWERS, reviewerLine, reviewSearchUrl } from './core/reviews'
 import { findReview, playerUrl, type ReviewLookup } from './core/youtube'
 import { THEMES, themeInfo, type GeoPoint, type Place, type Settings } from './core/types'
 import { QUICK_WEIGHT, pickWinner, sampleWeighted } from './core/wheel'
@@ -156,6 +156,9 @@ export default function App() {
   const [review, setReview] = useState<ReviewLookup | 'loading' | null>(null)
   const [sheet, setSheet] = useState<Sheet>('none')
   const [reviewsOpen, setReviewsOpen] = useState(false)
+  // After a spin the reviewer pops out and says a line about the pick. It leaves by itself.
+  const [say, setSay] = useState<{ place: string; turn: number } | null>(null)
+  const sayTurn = useRef(0)
   const reviewsRef = useRef<HTMLElement>(null)
   const [locating, setLocating] = useState(false)
   const [issue, setIssue] = useState<LocationIssue | null>(null)
@@ -230,12 +233,14 @@ export default function App() {
       buzz(12)
       lastBuzz.current = performance.now()
     }
+    setSay(null)
     setSpinning(true)
     await wheelRef.current.spin(index)
     setSpinning(false)
     setWinner(picked)
     setLastPick(picked.name)
     setReviewPlace(picked.name)
+    setSay({ place: picked.name, turn: sayTurn.current++ })
     if (settings.sound) playWin(family)
     if (settings.haptics) buzz([45, 70, 45, 70, 110])
     setSettings((s) => ({
@@ -384,6 +389,13 @@ export default function App() {
     }
   }, [reviewer, reviewPlace, youtubeKey, reviewsOpen])
 
+  useEffect(() => {
+    if (!say) return
+    const timer = setTimeout(() => setSay(null), 9000)
+    return () => clearTimeout(timer)
+  }, [say])
+  const talking = Boolean(say && winner && !spinning && !reviewsOpen)
+
   // The reviews panel closes on Escape or a tap outside it. It never takes focus by itself.
   useEffect(() => {
     if (!reviewsOpen) return
@@ -485,7 +497,7 @@ export default function App() {
           <Wheel ref={wheelRef} places={wheel} theme={family} onTick={onTick} />
         </div>
         <button
-          className={'reviews-tab' + (reviewsOpen ? ' open' : '')}
+          className={'reviews-tab' + (reviewsOpen ? ' open' : '') + (talking ? ' talking' : '')}
           data-opens-reviews
           aria-expanded={reviewsOpen}
           aria-controls="reviews-panel"
@@ -494,6 +506,12 @@ export default function App() {
         >
           <img key={`${reviewer.name}:${lastPick ?? ''}`} src={settings.wayneMode ? chibiWayne : chibiReviewbrah} alt="" />
         </button>
+        {talking && say && (
+          <button key={say.turn} className="reviewer-say" data-opens-reviews onClick={() => setReviewsOpen(true)}>
+            <span className="reviewer-say-name">{reviewer.name}</span>
+            {reviewerLine(reviewer, say.place, say.turn)}
+          </button>
+        )}
       </main>
 
       <div className="side">

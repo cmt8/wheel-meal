@@ -5,7 +5,7 @@ import { formatDistance } from './format'
 import { isOpenAt } from './hours'
 import { buildOverpassQuery, LookupError, mapElements, OVERPASS_ENDPOINTS, queryOverpass, type OsmElement } from './osm'
 import { parseQuery } from './parser'
-import { newestVideosUrl, REVIEWERS, reviewSearchUrl } from './reviews'
+import { newestVideosUrl, REVIEWERS, reviewerLine, reviewSearchUrl } from './reviews'
 import { buildSearchUrl, parseSearch, playerUrl } from './youtube'
 import { containsTerm, normalize } from './text'
 import { WHEEL_MAX, wheelCount } from './storage'
@@ -332,5 +332,17 @@ describe('site settings file', () => {
     expect(parseSiteConfig({ youtubeKey: 42 }).youtubeKey).toBe('')
     expect(parseSiteConfig(null).youtubeKey).toBe('')
     expect(parseSiteConfig('text').youtubeKey).toBe('')
+  })
+})
+
+describe('what a reviewer says after a spin', () => {
+  it('names the pick, takes turns, and differs by reviewer', () => {
+    const a = reviewerLine(REVIEWERS.reviewbrah, ' Taco Bell ', 0)
+    expect(a).toContain('Taco Bell')
+    expect(a).not.toContain('{place}')
+    expect(a).not.toContain(' Taco Bell ,')
+    expect(reviewerLine(REVIEWERS.reviewbrah, 'Taco Bell', 1)).not.toBe(a)
+    expect(reviewerLine(REVIEWERS.reviewbrah, 'Taco Bell', 3)).toBe(a)
+    expect(reviewerLine(REVIEWERS.wayne, 'Taco Bell', 0)).not.toBe(a)
   })
 })
