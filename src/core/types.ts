@@ -7,10 +7,16 @@ export interface GeoPoint {
 /** 'no' means the map says the place does not deliver itself; a delivery app may still carry it. */
 export type Delivery = 'yes' | 'likely' | 'unknown' | 'no'
 
+/**
+ * How sure the app is that DoorDash carries the place. DoorDash offers no lookup a page can ask,
+ * so this is read from the map: 'listed' when the map entry itself points at DoorDash, 'likely'
+ * for fast food, chains and places tagged for delivery, 'unknown' for the rest.
+ */
+export type DoorDash = 'listed' | 'likely' | 'unknown'
+
 export interface PlaceLinks {
+  /** The place's own DoorDash page when the map gives one, else a DoorDash search for its name. */
   doordash: string
-  ubereats: string
-  grubhub: string
   maps: string
   website?: string
 }
@@ -32,6 +38,7 @@ export interface Place {
   openNow: boolean | null
   hours?: string
   delivery: Delivery
+  doorDash: DoorDash
   /** Fast food, a chain, or a place the map tags for delivery. These come up on the wheel more often. */
   quick: boolean
   locationsNearby: number

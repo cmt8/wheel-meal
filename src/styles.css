@@ -7,6 +7,11 @@
   font-display: swap;
 }
 @font-face {
+  font-family: 'Dela Gothic One';
+  src: url('./assets/fonts/DelaGothicOne.subset.ttf') format('truetype');
+  font-display: swap;
+}
+@font-face {
   font-family: 'Zen Maru Gothic';
   font-weight: 500;
   src: url('./assets/fonts/ZenMaruGothic_500Medium.ttf') format('truetype');
@@ -43,17 +48,19 @@ html {
 }
 
 html[data-theme='anime'] {
-  --bg: #ffe3ef;
-  --ink: #2b1b4a;
-  --soft: #7a6c99;
-  --card: #ffffff;
-  --pink: #ff7eb6;
-  --pink-soft: #ffc2dc;
-  --sky: #7cc8ff;
-  --sky-soft: #cdebff;
-  --lemon: #ffe66d;
-  --mint: #9be8c4;
-  --display: 'Mochiy Pop One', 'Zen Maru Gothic', system-ui, sans-serif;
+  /* Cel paint: a deep navy line, cream instead of white, and flat saturated colour. */
+  --bg: #c3b4f2;
+  --ink: #1b1740;
+  --soft: #554e80;
+  --card: #fff6e0;
+  --navy: #26206a;
+  --pink: #f2508f;
+  --pink-soft: #ffb9d2;
+  --sky: #38b6e6;
+  --sky-soft: #c4ebf8;
+  --lemon: #ffd23c;
+  --mint: #7fe0c8;
+  --display: 'Dela Gothic One', 'Mochiy Pop One', 'Zen Maru Gothic', system-ui, sans-serif;
   --body: 'Zen Maru Gothic', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
@@ -449,9 +456,6 @@ html[data-theme='anime'] .wordmark {
   text-shadow: 0 4px 0 var(--ink);
   letter-spacing: 0.01em;
   padding: 4px 2px 6px 4px;
-}
-html[data-theme='anime'] .wordmark span::first-letter {
-  color: var(--lemon);
 }
 html[data-theme='anime'] .mode-switch {
   display: flex;
@@ -1408,4 +1412,465 @@ html[data-theme='zen'] .reviews {
   border-top: 0;
   border-left: 1px solid var(--ink);
   box-shadow: -18px 0 40px rgba(31, 29, 26, 0.12);
+}
+
+
+/* ---------- Anime mode, old school: cel paint, a title-card logo, a dialogue box ---------- */
+
+/* A painted dusk sky with soft bubbles and four-point sparkles, the way a 90s title card sits. */
+html[data-theme='anime'] .app::before {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='260'%3E%3Cg fill='%23fff6e0'%3E%3Cpath d='M38 30l3 10 10 3-10 3-3 10-3-10-10-3 10-3z' opacity='.9'/%3E%3Cpath d='M170 150l2 7 7 2-7 2-2 7-2-7-7-2 7-2z' opacity='.75'/%3E%3Cpath d='M110 226l1.5 5 5 1.5-5 1.5-1.5 5-1.5-5-5-1.5 5-1.5z' opacity='.6'/%3E%3C/g%3E%3Cg fill='none' stroke='%23fff6e0' stroke-width='1.5'%3E%3Ccircle cx='150' cy='52' r='17' opacity='.5'/%3E%3Ccircle cx='52' cy='168' r='26' opacity='.38'/%3E%3Ccircle cx='196' cy='226' r='9' opacity='.55'/%3E%3C/g%3E%3Cg fill='%23fff6e0'%3E%3Ccircle cx='150' cy='52' r='17' opacity='.13'/%3E%3Ccircle cx='52' cy='168' r='26' opacity='.1'/%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(180deg, #8d97ee 0%, #b7a2ee 30%, #f0a8d2 62%, #ffc9b0 84%, #ffe3ad 100%);
+  background-size: 220px 260px, 100% 100%;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+/* Faint scanlines, as on a taped broadcast. They sit under the sheets and the reviews panel. */
+html[data-theme='anime'] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(27, 23, 64, 0.05) 0 1px, transparent 1px 3px);
+}
+
+/* The logo: a thick navy outline, a cream keyline, a sunset fill, and its name in katakana. */
+html[data-theme='anime'] .wordmark {
+  font-size: 25px;
+  color: var(--ink);
+  -webkit-text-stroke: 0;
+  text-shadow: none;
+  letter-spacing: 0;
+  padding: 0;
+}
+.wm-logo {
+  display: inline-grid;
+  justify-items: start;
+  padding: 6px 8px 0 6px;
+  transform: skewX(-9deg) rotate(-2.5deg);
+  transform-origin: 0 60%;
+  white-space: nowrap;
+}
+.wm-back,
+.wm-front {
+  grid-area: 1 / 1;
+}
+.wm-back {
+  color: var(--ink);
+  -webkit-text-stroke: 9px var(--ink);
+  text-shadow: 3px 4px 0 var(--ink);
+}
+.wm-front {
+  background: linear-gradient(180deg, #fff7c2 8%, #ffd23c 40%, #ff8c3a 60%, #f2508f 92%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  -webkit-text-stroke: 1.4px var(--card);
+}
+.wm-kana {
+  grid-area: 2 / 1;
+  justify-self: end;
+  margin: 3px -4px 0 0;
+  padding: 2px 4px 2px 8px;
+  background: var(--ink);
+  color: var(--card);
+  font-size: 8.5px;
+  letter-spacing: 0.3em;
+  line-height: 1.2;
+}
+
+/* Boxes: cream, a firm line, square-ish corners and a hard shadow that falls down and right. */
+html[data-theme='anime'] .mode-switch {
+  border-width: 3px;
+  border-radius: 9px;
+  background: var(--card);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+html[data-theme='anime'] .mode-switch .on {
+  background: var(--pink);
+  color: var(--card);
+}
+html[data-theme='anime'] .icon-btn {
+  border-width: 3px;
+  border-radius: 9px;
+  background: var(--card);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+html[data-theme='anime'] .sheet .icon-btn,
+html[data-theme='anime'] .reviews .icon-btn {
+  box-shadow: none;
+}
+html[data-theme='anime'] .location {
+  background: var(--card);
+  border-width: 3px;
+  border-radius: 9px;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+html[data-theme='anime'] .location-radius {
+  border-radius: 5px;
+  background: var(--lemon);
+}
+html[data-theme='anime'] .filter input,
+html[data-theme='anime'] .zip input {
+  background: var(--card);
+  border-width: 3px;
+  border-radius: 9px;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+html[data-theme='anime'] input::placeholder {
+  color: #9189b5;
+}
+html[data-theme='anime'] .chip,
+html[data-theme='anime'] .reviews-places button,
+html[data-theme='anime'] .reviews-places a {
+  border-radius: 6px;
+}
+html[data-theme='anime'] .kara {
+  filter: drop-shadow(3px 3px 0 rgba(27, 23, 64, 0.22));
+}
+
+/* Kara speaks in a dialogue box, with her name on a tab. */
+html[data-theme='anime'] .status {
+  margin-top: 9px;
+  padding: 15px 14px 12px;
+  background: linear-gradient(180deg, #332b8a, var(--navy) 55%, #1d1856);
+  color: var(--card);
+  border: 3px solid var(--ink);
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 2px #9aa3f5, 3px 3px 0 var(--ink);
+}
+html[data-theme='anime'] .status::before {
+  display: none;
+}
+html[data-theme='anime'] .status::after {
+  content: '';
+  position: absolute;
+  right: 11px;
+  bottom: 8px;
+  border: 5px solid transparent;
+  border-top: 7px solid var(--lemon);
+  border-bottom: 0;
+  animation: blink 1.1s steps(2, jump-none) infinite;
+}
+.status-name {
+  position: absolute;
+  top: -13px;
+  left: 10px;
+  padding: 2px 11px 3px;
+  background: var(--pink);
+  color: var(--card);
+  border: 2.5px solid var(--ink);
+  border-radius: 6px;
+  font-family: var(--display);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  line-height: 1.2;
+  transform: skewX(-9deg);
+}
+@keyframes blink {
+  0% { opacity: 1; }
+  100% { opacity: 0; }
+}
+html[data-theme='anime'] .pick-kicker,
+html[data-theme='anime'] .pick-meta {
+  color: #c3c8ff;
+}
+html[data-theme='anime'] .pick-name {
+  color: var(--lemon);
+  margin: 2px 0 3px;
+  font-size: 18px;
+}
+html[data-theme='anime'] .pick-go {
+  padding: 10px 10px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+html[data-theme='anime'] .pick-name span {
+  padding: 0;
+  margin: 0;
+  background: none;
+}
+html[data-theme='anime'] .pick-meta .warn {
+  color: #ff9fc2;
+}
+html[data-theme='anime'] .pick-sub {
+  color: var(--ink);
+}
+
+/* Buttons: chunky, lit from above, pressed down and right. */
+html[data-theme='anime'] .primary {
+  background: linear-gradient(180deg, #ffe88a 0%, var(--lemon) 46%, #ffa23a 100%);
+  border-radius: 10px;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.55), 4px 4px 0 var(--ink);
+  font-size: 16px;
+}
+html[data-theme='anime'] .primary.spin {
+  background: linear-gradient(180deg, #ff8fba 0%, var(--pink) 48%, #c42d76 100%);
+  color: var(--card);
+  font-size: 23px;
+  letter-spacing: 0.08em;
+}
+html[data-theme='anime'] .secondary,
+html[data-theme='anime'] .result-links a,
+html[data-theme='anime'] .result-links button,
+html[data-theme='anime'] .reviews-newest {
+  background: var(--card);
+  border-width: 3px;
+  border-radius: 9px;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+html[data-theme='anime'] .result-links button {
+  background: var(--sky-soft);
+}
+html[data-theme='anime'] .secondary.on {
+  background: var(--lemon);
+}
+html[data-theme='anime'] .reviews-pick {
+  border-width: 3px;
+  border-radius: 9px;
+  box-shadow: 3px 3px 0 var(--ink);
+}
+html[data-theme='anime'] .primary:active:not(:disabled),
+html[data-theme='anime'] .secondary:active:not(:disabled),
+html[data-theme='anime'] .result-links a:active,
+html[data-theme='anime'] .result-links button:active,
+html[data-theme='anime'] .reviews-pick:active,
+html[data-theme='anime'] .reviews-newest:active {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0 var(--ink);
+}
+
+html[data-theme='anime'] .backdrop {
+  background: rgba(27, 23, 64, 0.58);
+}
+html[data-theme='anime'] .sheet {
+  border-radius: 16px 16px 0 0;
+}
+html[data-theme='anime'] .segmented {
+  border-width: 3px;
+  border-radius: 9px;
+  background: var(--card);
+}
+html[data-theme='anime'] .segmented button + button {
+  border-left-width: 2.5px;
+}
+html[data-theme='anime'] .switch {
+  border-width: 3px;
+  border-radius: 8px;
+  background: var(--card);
+}
+html[data-theme='anime'] .switch::after {
+  border-radius: 3px;
+}
+html[data-theme='anime'] .switch.on {
+  background: var(--mint);
+}
+html[data-theme='anime'] .issue {
+  border-width: 2.5px;
+  border-radius: 8px;
+}
+html[data-theme='anime'] .lookup-details {
+  color: var(--ink);
+}
+html[data-theme='anime'] .reviews {
+  border-radius: 16px 0 0 16px;
+  box-shadow: -7px 0 0 rgba(27, 23, 64, 0.22);
+}
+html[data-theme='anime'] .reviews-player {
+  border-width: 3px;
+  border-radius: 9px;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+
+/* The pick: focus lines thrown out from behind the wheel, which jitter for a moment and settle. */
+html[data-theme='anime'] .fx-rays {
+  background: repeating-conic-gradient(
+    var(--card) 0 0.9deg, transparent 0.9deg 4.4deg,
+    var(--lemon) 4.4deg 7deg, transparent 7deg 10.2deg,
+    var(--card) 10.2deg 10.7deg, transparent 10.7deg 15.5deg,
+    var(--card) 15.5deg 17.4deg, transparent 17.4deg 21deg,
+    var(--pink) 21deg 22.1deg, transparent 22.1deg 27.6deg,
+    var(--card) 27.6deg 28deg, transparent 28deg 30deg
+  );
+  -webkit-mask-image: radial-gradient(closest-side, transparent 0, transparent 46%, #000 70%, #000 84%, transparent 99%);
+  mask-image: radial-gradient(closest-side, transparent 0, transparent 46%, #000 70%, #000 84%, transparent 99%);
+  animation: fx-in 0.45s cubic-bezier(0.2, 1.2, 0.4, 1) both, boil 0.36s steps(1) 4;
+}
+@keyframes boil {
+  0% { rotate: 0deg; }
+  33% { rotate: 3.5deg; }
+  66% { rotate: -2.5deg; }
+}
+html[data-theme='anime'] .fx-spark::after {
+  background: var(--card);
+}
+html[data-theme='anime'] .fx-spark:nth-child(3n)::after {
+  background: var(--lemon);
+}
+html[data-theme='anime'] .fx-spark:nth-child(3n + 1)::after {
+  background: var(--sky);
+}
+
+/* ---------- A wide screen: the wheel on the left, everything else beside it ---------- */
+
+/* On a phone these two wrappers take no part in the layout. */
+.controls,
+.side {
+  display: contents;
+}
+
+@media (min-width: 900px) {
+  .app {
+    max-width: 1320px;
+    display: grid;
+    grid-template-columns: minmax(0, 1.25fr) minmax(300px, 0.8fr);
+    grid-template-rows: auto minmax(0, 1fr) auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      'top top'
+      'stage .'
+      'stage controls'
+      'stage side'
+      'stage .'
+      'credit credit';
+    column-gap: 52px;
+    row-gap: 12px;
+    /* The right edge keeps clear of the reviewer's tab. */
+    padding: 26px 78px 16px 44px;
+  }
+  .top {
+    grid-area: top;
+  }
+  .controls,
+  .side {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    min-width: 0;
+  }
+  .controls {
+    grid-area: controls;
+  }
+  .side {
+    grid-area: side;
+  }
+  .stage {
+    grid-area: stage;
+    align-self: center;
+    padding: 12px 0;
+  }
+  .credit {
+    grid-area: credit;
+  }
+  .lookup-details {
+    grid-column: 2;
+  }
+  .wheel-wrap {
+    width: min(100%, 72dvh, 700px);
+  }
+  .stage-fx {
+    inset: -220px;
+    overflow: visible;
+  }
+  .fx-rays {
+    width: min(132%, 112dvh, 980px);
+  }
+  .fx-sparks {
+    width: min(calc(100% - 440px), 72dvh, 700px);
+  }
+  /* The reviewer's tab leaves the wheel and waits at the edge of the window. */
+  .reviews-tab {
+    position: fixed;
+    right: 0;
+    bottom: 12dvh;
+    width: 66px;
+    height: 98px;
+  }
+  .reviews-tab img {
+    width: 100px;
+  }
+  .reviews {
+    width: 420px;
+  }
+  /* Sheets open as a dialog in the middle of the window, not from the bottom edge. */
+  .backdrop {
+    align-items: center;
+  }
+  .sheet {
+    width: min(100%, 480px);
+    max-height: 86dvh;
+    padding: 22px 24px 24px;
+    animation: pick-in 0.25s cubic-bezier(0.2, 1.2, 0.4, 1);
+  }
+  html[data-theme='anime'] .sheet {
+    border-bottom: 3px solid var(--ink);
+    border-radius: 16px;
+    box-shadow: 8px 8px 0 var(--ink);
+    animation: pick-in 0.25s cubic-bezier(0.2, 1.2, 0.4, 1);
+  }
+  html[data-theme='zen'] .sheet {
+    border: 1px solid var(--ink);
+    animation: fade 0.5s ease-out;
+  }
+
+  html[data-theme='anime'] .wordmark {
+    font-size: 36px;
+  }
+  .wm-logo {
+    padding: 8px 12px 0 8px;
+  }
+  .wm-back {
+    -webkit-text-stroke-width: 12px;
+    text-shadow: 4px 5px 0 var(--ink);
+  }
+  .wm-front {
+    -webkit-text-stroke-width: 1.8px;
+  }
+  .wm-kana {
+    font-size: 11px;
+    padding: 3px 6px 3px 10px;
+  }
+  /* Kara stands behind her dialogue box, as in a visual novel. */
+  html[data-theme='anime'] .dock {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0;
+  }
+  html[data-theme='anime'] .kara {
+    width: min(200px, 23dvh);
+    align-self: center;
+    margin: 0 0 -22px;
+  }
+  html[data-theme='anime'] .status {
+    font-size: 15.5px;
+    padding: 17px 16px 14px;
+  }
+  html[data-theme='anime'] .pick-name {
+    font-size: 23px;
+  }
+  html[data-theme='anime'] .pick-go {
+    padding: 12px 16px;
+    font-size: 18px;
+  }
+  html[data-theme='anime'] .primary.spin {
+    font-size: 26px;
+    padding: 12px 22px 14px;
+  }
+  html[data-theme='zen'] .wheel-wrap {
+    width: min(100%, 70dvh, 580px);
+  }
+}
+
+@media (min-width: 900px) and (hover: hover) {
+  html[data-theme='anime'] .primary:hover:not(:disabled):not(:active),
+  html[data-theme='anime'] .secondary:hover:not(:disabled):not(:active),
+  html[data-theme='anime'] .result-links a:hover:not(:active),
+  html[data-theme='anime'] .result-links button:hover:not(:active),
+  html[data-theme='anime'] .location:hover,
+  html[data-theme='anime'] .icon-btn:hover {
+    filter: brightness(1.04);
+    translate: -1px -1px;
+  }
 }

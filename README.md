@@ -1,13 +1,19 @@
 # Wheel Meal
 
-A web app for a phone's browser. It finds places to eat near you, lets you filter in plain
-words, spins a wheel and opens the pick in DoorDash. Anime mode is the default; Zen is the other
+A web app made for a phone's browser first, with a wider layout for a desktop window. It finds
+places to eat near you, lets you filter in plain words, spins a wheel and opens the pick in
+DoorDash. Anime mode is the default, drawn like a 90s cel-anime title card; Zen is the other
 mode. Nothing runs on a server: the place lookup and the filters run in the browser.
 
 ## How it behaves
 
 - The lookup takes every named fast food place, restaurant, cafe, ice cream shop and bakery
   that OpenStreetMap has within the radius. A place that is not on that map cannot appear.
+- DoorDash is the only delivery app the page links to, and the wheel keeps to places that are
+  likely on it. DoorDash has no lookup a web page can ask, so this is judged from the map: a
+  place stays when its map entry points at DoorDash, when it is fast food or a chain, or when
+  it is tagged as delivering. A place with none of these signs is left off, even if it is in
+  fact on DoorDash.
 - The wheel holds as many places as Settings says: any number, or All. When the list is longer
   than the wheel, fast food, chains and places tagged for delivery are three times as likely to
   be dealt as the rest. Past about 120 wedges the names are left off the wheel.
@@ -15,6 +21,8 @@ mode. Nothing runs on a server: the place lookup and the filters run in the brow
   the wheel. Nothing opens over the page. "Spin Again" takes the pick off the wheel and spins.
 - The phone vibrates with a tick as wedges pass, from the tap to the stop, and with a longer
   buzz on the pick, in browsers that support vibration. Settings can turn it off.
+- From 900 px wide the wheel sits on the left with the location, filter, Kara and the buttons
+  beside it, and Settings opens as a dialog in the middle of the window.
 - Reviews live in a panel at the right edge. The reviewer's chibi sticks out of the edge and
   opens it; Wayne mode is a switch inside the panel.
 
@@ -42,8 +50,8 @@ browsers show it as plain text. Opening it as a file in a desktop browser works.
   or stays quiet for four seconds, and the first good answer wins. When none answers, the page
   lists what each server said, with no location in it.
 - Zippopotam.us, then OpenStreetMap's Nominatim, to turn a US zip code into a spot on the map.
-- Links out to DoorDash, Uber Eats, Grubhub, Google Maps and YouTube. DoorDash has no public
-  list of nearby restaurants, so the pick opens as a DoorDash search for the place's name.
+- Links out to DoorDash, Google Maps and YouTube. When the map entry gives the place's own
+  DoorDash page the pick opens there; otherwise it opens a DoorDash search for the place's name.
 
 The reviews panel covers two channels: Reviewbrah is TheReportOfTheWeek
 (`@TheReportOfTheWeek`), and Wayne mode is Wayne Dang (`@DangItsWayne`).
@@ -78,11 +86,11 @@ screenshots; `tools/sitecheck.mjs` checks the failed-lookup screen and `config.j
 
 ## Not yet tried on a real device
 
-Location on a phone, the delivery apps' search links and the feel of the vibration have not
+Location on a phone, the DoorDash search link and the feel of the vibration have not
 been tried on a real device. The map lookup and the YouTube search and player have been tried
 on the live page in a desktop-class browser.
 
 ## Credits
 
-Place data © OpenStreetMap contributors (ODbL). Typefaces: Mochiy Pop One, Zen Maru Gothic and
-Shippori Mincho B1, each under the SIL Open Font License (see `licenses/`).
+Place data © OpenStreetMap contributors (ODbL). Typefaces: Dela Gothic One, Mochiy Pop One, Zen Maru
+Gothic and Shippori Mincho B1, each under the SIL Open Font License (see `licenses/`).

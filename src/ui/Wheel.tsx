@@ -17,8 +17,9 @@ interface Props {
   onTick?: (slow: boolean) => void
 }
 
-const CANDY = ['#FF7EB6', '#FFE66D', '#7CC8FF', '#FFFFFF', '#9BE8C4', '#C9A7FF']
-const INK = '#2B1B4A'
+// Cel paint: flat, saturated and a little warm, with a deep navy line.
+const CANDY = ['#F2508F', '#FFD23C', '#38B6E6', '#FFF6E0', '#5FD6BC', '#9C7CEC']
+const INK = '#1B1740'
 
 const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -146,13 +147,13 @@ export const Wheel = forwardRef<WheelHandle, Props>(function Wheel({ places, the
               )
             })}
             <circle r="96" fill="none" stroke={INK} strokeWidth="5.5" />
-            <circle r="96" fill="none" stroke="#fff" strokeWidth="1.6" />
+            <circle r="96" fill="none" stroke="#FFF6E0" strokeWidth="1.6" />
             {Array.from({ length: dots }, (_, i) => {
               const [x, y] = polar((i * 360) / dots, 96)
-              return <circle key={i} cx={x} cy={y} r="1.9" fill={i % 2 ? '#FFE66D' : '#fff'} stroke={INK} strokeWidth="0.7" />
+              return <circle key={i} cx={x} cy={y} r="1.9" fill={i % 2 ? '#FFD23C' : '#FFF6E0'} stroke={INK} strokeWidth="0.7" />
             })}
           </g>
-          <circle r="17" fill="#fff" stroke={INK} strokeWidth="3.2" />
+          <circle r="17" fill="#FFF6E0" stroke={INK} strokeWidth="3.2" />
           <image href={heartUrl} x="-12" y="-10.4" width="24" height="22.4" />
           <g ref={pointer} className="wheel-pointer">
             <image href={starUrl} x="-17" y="-121" width="34" height="38.5" />

@@ -8,7 +8,7 @@ import karaSleepy from './assets/kara_sleepy.svg'
 import karaSpin from './assets/kara_spin.svg'
 import sealUrl from './assets/seal.svg'
 import { applyFilter } from './core/filter'
-import { deliveryText, formatDistance, milesToMeters, openText } from './core/format'
+import { doorDashText, formatDistance, milesToMeters, openText } from './core/format'
 import { loadSiteConfig } from './core/config'
 import { LookupError, fetchNearby, geocodeZip, labelFor } from './core/osm'
 import { parseQuery } from './core/parser'
@@ -343,7 +343,7 @@ export default function App() {
       ? "You've turned down every place on the list."
       : filtered
         ? 'Nothing nearby matches that filter.'
-        : `No places found within ${radiusMiles} mi.`
+        : `No places likely on DoorDash within ${radiusMiles} mi.`
     pose = karaPout
   } else if (spinning) {
     status = theme === 'zen' ? 'Breathe in.' : 'Spinning…'
@@ -407,7 +407,15 @@ export default function App() {
       <header className="top">
         <h1 className="wordmark">
           {theme === 'zen' && <img className="wordmark-seal" src={sealUrl} alt="" />}
-          <span>Wheel Meal</span>
+          {theme === 'anime' ? (
+            <span className="wm-logo">
+              <span className="wm-back" aria-hidden="true">Wheel Meal</span>
+              <span className="wm-front">Wheel Meal</span>
+              <span className="wm-kana" lang="ja" aria-hidden="true">ホイール・ミール</span>
+            </span>
+          ) : (
+            <span>Wheel Meal</span>
+          )}
         </h1>
         <div className="top-actions">
           <div className="mode-switch" role="radiogroup" aria-label="Mode">
@@ -423,6 +431,7 @@ export default function App() {
         </div>
       </header>
 
+      <div className="controls">
       <button className="location" onClick={() => setSheet('location')} disabled={spinning}>
         {Icon.pin}
         <span className="location-label">{location ? location.label || 'Near you' : 'Set your location'}</span>
@@ -457,6 +466,7 @@ export default function App() {
           {parsed.unmatched.length > 0 && <span className="unmatched">Not understood: {parsed.unmatched.join(', ')}</span>}
         </div>
       )}
+      </div>
 
       <main className="stage">
         {winner && !spinning && (
@@ -493,10 +503,12 @@ export default function App() {
         </button>
       </main>
 
+      <div className="side">
       <footer className="dock">
         {theme === 'anime' && <img className="kara" src={pose} alt="Kara, the hostess" />}
         <div className="dock-main">
           <div className={'status' + (showPick ? ' pick' : '')} aria-live="polite">
+            {theme === 'anime' && <span className="status-name" aria-hidden="true">Kara</span>}
             {showPick ? (
               <>
                 <span className="pick-kicker">{theme === 'zen' ? 'The wheel settled on' : 'The wheel picked'}</span>
@@ -548,7 +560,7 @@ export default function App() {
         <div className="pick-more">
           <p className="pick-sub">
             {[
-              deliveryText(winner.delivery),
+              doorDashText(winner.doorDash),
               winner.address,
               winner.locationsNearby > 1 ? `${winner.locationsNearby} locations nearby, this is the closest` : '',
             ]
@@ -556,14 +568,13 @@ export default function App() {
               .join(' · ')}
           </p>
           <div className="result-links">
-            <a href={winner.links.ubereats} target="_blank" rel="noopener noreferrer">Uber Eats</a>
-            <a href={winner.links.grubhub} target="_blank" rel="noopener noreferrer">Grubhub</a>
             <a href={winner.links.maps} target="_blank" rel="noopener noreferrer">Directions</a>
             {winner.links.website && <a href={winner.links.website} target="_blank" rel="noopener noreferrer">Website</a>}
             <button data-opens-reviews onClick={() => setReviewsOpen(true)}>{reviewer.name}'s Review</button>
           </div>
         </div>
       )}
+      </div>
 
       {load === 'error' && !needsLocation && (
         <div className="lookup-details">
@@ -666,7 +677,7 @@ export default function App() {
       </section>
       <p className="credit">
         Places from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>
-        {total > 0 && load === 'ok' ? ` · ${total} found nearby` : ''}
+        {total > 0 && load === 'ok' ? ` · ${total} likely on DoorDash nearby` : ''}
       </p>
 
       {(sheet === 'location' || (needsLocation && sheet !== 'settings')) && (

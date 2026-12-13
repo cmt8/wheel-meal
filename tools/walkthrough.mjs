@@ -146,10 +146,13 @@ try {
   console.log('saved settings:', saved)
   if (/youtubeKey/.test(saved)) errors.push('a YouTube key field is still saved')
 
+  await ctx.close()
+
   // A big wheel: 180 made-up places, all on the wheel.
   const big = Array.from({ length: 180 }, (_, i) => ({
     type: 'node', id: 5000 + i, lat: 39.15 + (i % 15) * 0.002, lon: -89.78 + Math.floor(i / 15) * 0.002,
-    tags: { amenity: i % 3 ? 'restaurant' : 'fast_food', name: 'Place Number ' + (i + 1), cuisine: ['pizza', 'burger', 'mexican', 'thai'][i % 4] },
+    // The restaurants carry a delivery tag, so that all 180 count as likely on DoorDash.
+    tags: { amenity: i % 3 ? 'restaurant' : 'fast_food', name: 'Place Number ' + (i + 1), cuisine: ['pizza', 'burger', 'mexican', 'thai'][i % 4], ...(i % 3 ? { delivery: 'yes' } : {}) },
   }))
   const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })
   await ctx2.route(/^https?:\/\//, (route) => {
@@ -189,6 +192,62 @@ try {
   if (!Array.isArray(buzzes[buzzes.length - 1][1])) errors.push('no stronger buzz on the pick')
   const saved2 = await page2.evaluate(() => localStorage.getItem('wheel-meal:settings:v1'))
   if (/OLD-KEY/.test(saved2)) errors.push('a key typed in an earlier version is still saved')
+
+  // A desktop window: the wheel on the left, the rest beside it, nothing scrolling sideways.
+  for (const [w, h] of [[1280, 800], [1920, 1080], [900, 700]]) {
+    const ctx3 = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 })
+    await ctx3.route(/^https?:\/\//, (route) => {
+      const url = route.request().url()
+      if (url.includes('/interpreter')) return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ elements }) })
+      if (url.startsWith('https://www.googleapis.com/youtube/v3/search')) return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ items: [{ id: { videoId: 'TESTvideo01' }, snippet: { title: 'Sample review' } }] }) })
+      if (url.includes('youtube')) return route.abort()
+      errors.push('unexpected request: ' + url)
+      return route.abort()
+    })
+    await ctx3.addInitScript(() => {
+      localStorage.setItem('wheel-meal:settings:v1', JSON.stringify({ wheelSize: 12, sound: false, location: { lat: 39.1638, lon: -89.7674, label: 'Litchfield, IL 62056' } }))
+    })
+    const page3 = await ctx3.newPage()
+    page3.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
+    const tag = 'desktop-' + w
+    const wide = async (what) => {
+      const over = await page3.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+      if (over > 0) errors.push(tag + ' ' + what + ': the page scrolls sideways by ' + over + 'px')
+    }
+    await page3.goto(pathToFileURL(path.resolve(src)).href)
+    await page3.getByRole('button', { name: 'Spin', exact: true }).waitFor()
+    await page3.evaluate(() => document.fonts.ready)
+    await page3.waitForTimeout(600)
+    await page3.screenshot({ path: path.join(outDir, '17-' + tag + '-anime.png') })
+    await wide('wheel')
+    const boxes = await page3.evaluate(() => {
+      const r = (sel) => document.querySelector(sel).getBoundingClientRect()
+      return { wheel: r('.wheel-wrap'), controls: r('.location'), spin: r('.primary.spin'), h: window.innerHeight, doc: document.documentElement.scrollHeight }
+    })
+    console.log(tag, 'wheel', Math.round(boxes.wheel.width), '| page height', boxes.doc, 'of', boxes.h)
+    if (boxes.controls.left < boxes.wheel.right) errors.push(tag + ': the controls are not beside the wheel')
+    if (boxes.spin.bottom > boxes.h) errors.push(tag + ': the Spin button is below the fold')
+    await page3.getByRole('button', { name: 'Spin', exact: true }).click()
+    await page3.getByText('The wheel picked').waitFor({ timeout: 20000 })
+    await page3.waitForTimeout(400)
+    await page3.screenshot({ path: path.join(outDir, '18-' + tag + '-anime-pick.png') })
+    await wide('pick')
+    if (w === 1280) {
+      await page3.getByRole('button', { name: "Open Reviewbrah's reviews" }).click()
+      await page3.waitForTimeout(600)
+      await page3.screenshot({ path: path.join(outDir, '19-' + tag + '-anime-reviews.png') })
+      await page3.getByRole('button', { name: 'Close reviews' }).click()
+      await page3.getByRole('button', { name: 'Settings' }).click()
+      await page3.waitForTimeout(500)
+      await page3.screenshot({ path: path.join(outDir, '20-' + tag + '-anime-settings.png') })
+      await page3.getByRole('button', { name: 'Close' }).click()
+      await page3.getByRole('radio', { name: 'Zen' }).click()
+      await page3.waitForTimeout(900)
+      await page3.screenshot({ path: path.join(outDir, '21-' + tag + '-zen-pick.png') })
+      await wide('zen')
+    }
+    await ctx3.close()
+  }
 } finally {
   await browser.close()
 }

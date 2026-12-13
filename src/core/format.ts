@@ -1,4 +1,4 @@
-import type { Delivery, Place } from './types'
+import type { DoorDash, Place } from './types'
 
 export const METERS_PER_MILE = 1609.344
 
@@ -20,11 +20,10 @@ export function openText(openNow: boolean | null): string {
   return 'Hours not listed'
 }
 
-export function deliveryText(delivery: Delivery): string {
-  if (delivery === 'yes') return 'Delivers'
-  if (delivery === 'likely') return 'Usually on delivery apps'
-  if (delivery === 'no') return 'No delivery of its own'
-  return 'Delivery not listed'
+export function doorDashText(doorDash: DoorDash): string {
+  if (doorDash === 'listed') return 'DoorDash page on the map'
+  if (doorDash === 'likely') return 'Likely on DoorDash'
+  return 'Not known to be on DoorDash'
 }
 
 export function placeSummary(place: Place): string {
