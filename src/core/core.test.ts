@@ -8,7 +8,8 @@ import { parseQuery } from './parser'
 import { newestVideosUrl, REVIEWERS, reviewSearchUrl } from './reviews'
 import { buildSearchUrl, parseSearch, playerUrl } from './youtube'
 import { containsTerm, normalize } from './text'
-import { indexAtPointer, pickWinner, sample, targetRotation, ticksCrossed } from './wheel'
+import { WHEEL_MAX, wheelCount } from './storage'
+import { indexAtPointer, pickWinner, QUICK_WEIGHT, sample, sampleWeighted, targetRotation, ticksCrossed } from './wheel'
 
 const ids = (q: string, drop: string[] = []) => parseQuery(q, drop).chips.map((c) => c.id)
 
@@ -124,11 +125,15 @@ describe('map lookup', () => {
   const places = mapElements(ELEMENTS, ORIGIN, new Date('2026-12-13T12:00'))
   it('builds the query', () => {
     const q = buildOverpassQuery(39.1638, -89.7674, 4828)
-    expect(q).toContain('nwr["amenity"="fast_food"](around:4828,39.16380,-89.76740);')
+    expect(q).toContain('nwr["amenity"~"^(fast_food|restaurant|cafe|ice_cream)$"](around:4828,39.16380,-89.76740);')
+    expect(q).toContain('nwr["shop"~"^(bakery|pastry|ice_cream)$"](around:4828,39.16380,-89.76740);')
+    expect(q).not.toContain('delivery')
     expect(q).toContain('out center tags;')
   })
-  it('maps, drops and de-duplicates', () => {
-    expect(places.map((p) => p.name)).toEqual(['Mystery Shack', 'Thai Garden', 'Dutch Bros Coffee', "McDonald's"])
+  it('maps, drops only the nameless and de-duplicates', () => {
+    expect(places.map((p) => p.name).sort()).toEqual(['Dutch Bros Coffee', 'Local Dogs', "McDonald's", 'Mystery Shack', 'Thai Garden'])
+    expect(places.map((p) => p.distanceM)).toEqual([...places.map((p) => p.distanceM)].sort((a, b) => a - b))
+    expect(places.find((p) => p.name === 'Local Dogs')!.delivery).toBe('no')
     const mc = places.find((p) => p.name === "McDonald's")!
     expect(mc.id).toBe('osm:node/1')
     expect(mc.locationsNearby).toBe(2)
@@ -150,11 +155,29 @@ describe('map lookup', () => {
   it('applies a filter', () => {
     const names = (q: string) => applyFilter(places, parseQuery(q).filter).map((p) => p.name)
     expect(names('burgers')).toEqual(["McDonald's"])
-    expect(names('no mcdonalds')).toEqual(['Mystery Shack', 'Thai Garden', 'Dutch Bros Coffee'])
+    expect(names('no mcdonalds').sort()).toEqual(['Dutch Bros Coffee', 'Local Dogs', 'Mystery Shack', 'Thai Garden'])
     expect(names('sushi or coffee')).toEqual(['Thai Garden', 'Dutch Bros Coffee'])
     expect(names('delivers')).toEqual(['Thai Garden', "McDonald's"])
     expect(names('within 0.3 miles')).not.toContain("McDonald's")
-    expect(names('')).toHaveLength(4)
+    expect(names('')).toHaveLength(5)
+  })
+  it('keeps ordinary restaurants, local cafes and bakeries that have no delivery tag', () => {
+    const more = mapElements(
+      [
+        { type: 'node', id: 20, lat: 39.164, lon: -89.767, tags: { amenity: 'restaurant', name: 'Pizza Works', brand: 'Pizza Works', cuisine: 'pizza' } },
+        { type: 'way', id: 21, center: { lat: 39.165, lon: -89.767 }, tags: { amenity: 'restaurant', name: 'Taqueria Sample', cuisine: 'mexican' } },
+        { type: 'node', id: 22, lat: 39.166, lon: -89.767, tags: { amenity: 'cafe', name: 'Corner Coffee' } },
+        { type: 'node', id: 23, lat: 39.167, lon: -89.767, tags: { shop: 'bakery', name: 'Main Street Donuts' } },
+        { type: 'node', id: 24, lat: 39.168, lon: -89.767, tags: { amenity: 'fast_food', name: 'Local Dogs', delivery: 'no' } },
+      ],
+      ORIGIN,
+      new Date('2026-12-13T12:00'),
+    )
+    expect(more.map((p) => p.name)).toEqual(['Pizza Works', 'Taqueria Sample', 'Corner Coffee', 'Main Street Donuts', 'Local Dogs'])
+    expect(more.map((p) => p.category)).toEqual(['pizza', 'mexican', 'coffee', 'breakfast', 'other'])
+    expect(more.map((p) => p.delivery)).toEqual(['unknown', 'unknown', 'unknown', 'unknown', 'no'])
+    // Chains and fast food count as quick; a sit-down place or one tagged as not delivering does not.
+    expect(more.map((p) => p.quick)).toEqual([true, false, false, false, false])
   })
 })
 
@@ -181,6 +204,31 @@ describe('wheel', () => {
     const s = sample([1, 2, 3, 4, 5, 6, 7, 8], 5, rng(3))
     expect(new Set(s).size).toBe(5)
     expect(sample([1, 2], 10, rng(3))).toHaveLength(2)
+  })
+  it('deals quick places more often, and still deals every place', () => {
+    const items = Array.from({ length: 40 }, (_, i) => ({ id: i, quick: i < 10 }))
+    const r = rng(11)
+    let quick = 0
+    const seen = new Set<number>()
+    for (let trial = 0; trial < 400; trial++) {
+      const dealt = sampleWeighted(items, 10, (it) => (it.quick ? QUICK_WEIGHT : 1), r)
+      expect(new Set(dealt).size).toBe(10)
+      for (const it of dealt) {
+        seen.add(it.id)
+        if (it.quick) quick++
+      }
+    }
+    // Ten quick places among forty: a plain deal gives 2.5 of 10, the weighted deal clearly more.
+    expect(quick / 400).toBeGreaterThan(4)
+    expect(quick / 400).toBeLessThan(7.5)
+    expect(seen.size).toBe(40)
+    expect(sampleWeighted(items, 500, () => 1, r)).toHaveLength(40)
+  })
+  it('reads the wheel size, where 0 means all', () => {
+    expect(wheelCount(10)).toBe(10)
+    expect(wheelCount(0)).toBe(WHEEL_MAX)
+    expect(wheelCount(1)).toBe(2)
+    expect(wheelCount(9999)).toBe(WHEEL_MAX)
   })
   it('counts ticks', () => {
     expect(ticksCrossed(0, 360, 8)).toBe(8)

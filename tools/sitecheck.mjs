@@ -56,12 +56,22 @@ try {
       await page.waitForTimeout(400)
       await page.screenshot({ path: path.join(outDir, 'lookup-failure.png') })
     } else {
-      await page.getByRole('button', { name: 'Spin', exact: true }).waitFor()
-      if (await page.getByRole('button', { name: 'Add YouTube Key' }).count()) problems.push('still asks for a key although the site has one')
-      await page.getByRole('button', { name: 'Taco Bell' }).click()
-      await page.getByText('Review of Taco Bell').waitFor({ timeout: 10000 })
+      await page.getByRole('button', { name: 'Spin', exact: true }).click()
+      await page.getByText('The wheel picked').waitFor({ timeout: 20000 })
+      const pick = await page.locator('.pick-name').innerText()
+      await page.waitForTimeout(500)
+      // A spin alone asks YouTube nothing: the search waits until the reviews panel is opened.
+      if (searches.length) problems.push('a search ran while the reviews panel was closed')
+      await page.getByRole('button', { name: "Reviewbrah's Review", exact: true }).click()
+      await page.getByText('Review of ' + pick).waitFor({ timeout: 10000 })
+      await page.locator('.reviews-player iframe').waitFor({ timeout: 5000 })
       console.log('searches:', JSON.stringify(searches))
-      if (searches[0] !== 'STANDIN_KEY_for_this_test_0001 Taco Bell') problems.push('search did not use the site key')
+      if (searches[0] !== 'STANDIN_KEY_for_this_test_0001 ' + pick) problems.push('search did not use the site key')
+      await page.waitForTimeout(500)
+      await page.screenshot({ path: path.join(outDir, 'review-panel-with-player.png') })
+      await page.getByRole('button', { name: 'Close reviews' }).click()
+      await page.waitForTimeout(500)
+      if (await page.locator('.reviews-player iframe').count()) problems.push('the player is still loaded after the panel closed')
     }
     await ctx.close()
   }

@@ -4,7 +4,8 @@ export interface GeoPoint {
   label: string
 }
 
-export type Delivery = 'yes' | 'likely' | 'unknown'
+/** 'no' means the map says the place does not deliver itself; a delivery app may still carry it. */
+export type Delivery = 'yes' | 'likely' | 'unknown' | 'no'
 
 export interface PlaceLinks {
   doordash: string
@@ -31,6 +32,8 @@ export interface Place {
   openNow: boolean | null
   hours?: string
   delivery: Delivery
+  /** Fast food, a chain, or a place the map tags for delivery. These come up on the wheel more often. */
+  quick: boolean
   locationsNearby: number
   links: PlaceLinks
 }
@@ -73,6 +76,7 @@ export interface Settings {
   theme: ThemeId
   sound: boolean
   haptics: boolean
+  /** How many places are dealt onto the wheel. 0 means every place that passes the filter. */
   wheelSize: number
   radiusMiles: number
   location: GeoPoint | null
@@ -80,6 +84,4 @@ export interface Settings {
   history: HistoryEntry[]
   /** Reviews section shows Wayne Dang's channel in place of Reviewbrah's. */
   wayneMode: boolean
-  /** The person's own YouTube Data API key, kept only in this browser. Empty when not set. */
-  youtubeKey: string
 }

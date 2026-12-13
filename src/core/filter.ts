@@ -13,7 +13,7 @@ export function applyFilter(places: readonly Place[], filter: PlaceFilter): Plac
     if (hasIncludes && !inCategory(filter.includeCategories) && !hasTerm(filter.includeTerms)) return false
     if (filter.maxDistanceM != null && place.distanceM > filter.maxDistanceM) return false
     if (filter.openNow && place.openNow === false) return false
-    if (filter.deliveryOnly && place.delivery === 'unknown') return false
+    if (filter.deliveryOnly && (place.delivery === 'unknown' || place.delivery === 'no')) return false
     return true
   })
 }

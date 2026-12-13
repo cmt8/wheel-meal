@@ -1,8 +1,22 @@
 # Wheel Meal
 
-A web app for a phone's browser. It finds fast food near you, lets you filter in plain words,
-spins a wheel and opens the pick in DoorDash. Anime mode is the default; Zen is the other mode.
-Nothing runs on a server: the place lookup and the filters run in the browser.
+A web app for a phone's browser. It finds places to eat near you, lets you filter in plain
+words, spins a wheel and opens the pick in DoorDash. Anime mode is the default; Zen is the other
+mode. Nothing runs on a server: the place lookup and the filters run in the browser.
+
+## How it behaves
+
+- The lookup takes every named fast food place, restaurant, cafe, ice cream shop and bakery
+  that OpenStreetMap has within the radius. A place that is not on that map cannot appear.
+- The wheel holds as many places as Settings says: any number, or All. When the list is longer
+  than the wheel, fast food, chains and places tagged for delivery are three times as likely to
+  be dealt as the rest. Past about 120 wedges the names are left off the wheel.
+- After a spin the pick shows in place, in the bubble under the wheel, with the effect behind
+  the wheel. Nothing opens over the page. "Spin Again" takes the pick off the wheel and spins.
+- The phone vibrates with a tick as wedges pass, from the tap to the stop, and with a longer
+  buzz on the pick, in browsers that support vibration. Settings can turn it off.
+- Reviews live in a panel at the right edge. The reviewer's chibi sticks out of the edge and
+  opens it; Wayne mode is a switch inside the panel.
 
 ## Open it
 
@@ -31,24 +45,24 @@ browsers show it as plain text. Opening it as a file in a desktop browser works.
 - Links out to DoorDash, Uber Eats, Grubhub, Google Maps and YouTube. DoorDash has no public
   list of nearby restaurants, so the pick opens as a DoorDash search for the place's name.
 
-The reviews section covers two channels: Reviewbrah is TheReportOfTheWeek
+The reviews panel covers two channels: Reviewbrah is TheReportOfTheWeek
 (`@TheReportOfTheWeek`), and Wayne mode is Wayne Dang (`@DangItsWayne`).
 
 - With no key, it links to each channel's own search on YouTube for the pick and for the places
   on the wheel.
-- With a YouTube Data API key typed into Settings, it finds the channel's video about the pick
-  and plays it in the section. A page cannot search a channel's videos by itself; YouTube's
-  search needs a key. The key is kept in the browser's storage and sent only to
-  `www.googleapis.com`. Google's getting-started page gives a new project about 100 searches a
-  day by default, so answers are kept for a week.
+- With a YouTube Data API key in `config.json`, it finds the channel's video about the pick
+  and plays it in the panel. A page cannot search a channel's videos by itself; YouTube's
+  search needs a key. The key is sent only to `www.googleapis.com`. Google's getting-started
+  page gives a new project about 100 searches a day by default, so a search runs only while the
+  panel is open and answers are kept for a week.
 - The player needs the app opened from a web address (see "Open it").
 
 ### A key for every visitor
 
 `config.json`, next to the page, can hold one YouTube Data API key that every visitor uses, so
 nobody has to type one. Put the key between the quotes on the `youtubeKey` line. The page reads
-the file each time it opens, so a change needs no rebuild. A key typed in Settings is used
-instead of it. The file is public, so restrict the key in Google Cloud to the site's address
+the file each time it opens, so a change needs no rebuild. It is the only place a key can go;
+Settings has no key box. The file is public, so restrict the key in Google Cloud to the site's address
 (as a website restriction) and to the YouTube Data API, and remember that every visitor draws
 on the same daily search limit.
 
@@ -64,16 +78,11 @@ screenshots; `tools/sitecheck.mjs` checks the failed-lookup screen and `config.j
 
 ## Not yet tried on a real device
 
-Location on a phone, the delivery apps' search links, and the YouTube search and player were
-written without access to those services, so they are untested. The first live try of the map
-lookup on a phone failed; the lookup now tries three servers and shows each one's reason.
+Location on a phone, the delivery apps' search links and the feel of the vibration have not
+been tried on a real device. The map lookup and the YouTube search and player have been tried
+on the live page in a desktop-class browser.
 
 ## Credits
 
 Place data © OpenStreetMap contributors (ODbL). Typefaces: Mochiy Pop One, Zen Maru Gothic and
 Shippori Mincho B1, each under the SIL Open Font License (see `licenses/`).
-
-## Hosting
-
-`docs/index.html` is the built page, and GitHub Pages serves the `docs` folder of the `main`
-branch. After a change, run `npm run build` and copy `dist/index.html` to `docs/index.html`. `docs/config.json` is the live copy of the site settings file; edit it there.

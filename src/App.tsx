@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import chibiReviewbrah from './assets/chibi_reviewbrah.svg'
 import chibiWayne from './assets/chibi_wayne.svg'
-import burstUrl from './assets/fx_burst.svg'
 import karaCheer from './assets/kara_cheer.svg'
 import karaIdle from './assets/kara_idle.svg'
 import karaPout from './assets/kara_pout.svg'
@@ -13,16 +12,30 @@ import { deliveryText, formatDistance, milesToMeters, openText } from './core/fo
 import { loadSiteConfig } from './core/config'
 import { LookupError, fetchNearby, geocodeZip, labelFor } from './core/osm'
 import { parseQuery } from './core/parser'
-import { HISTORY_LIMIT, RADIUS_CHOICES, WHEEL_SIZES, loadSettings, saveSettings } from './core/storage'
+import { HISTORY_LIMIT, RADIUS_CHOICES, WHEEL_MAX, loadSettings, saveSettings, wheelCount } from './core/storage'
 import { newestVideosUrl, REVIEWERS, reviewSearchUrl } from './core/reviews'
 import { findReview, playerUrl, type ReviewLookup } from './core/youtube'
 import type { GeoPoint, Place, Settings } from './core/types'
-import { pickWinner, sample } from './core/wheel'
+import { QUICK_WEIGHT, pickWinner, sampleWeighted } from './core/wheel'
 import { Wheel, type WheelHandle } from './ui/Wheel'
 import { playTick, playWin, unlockSound } from './ui/sound'
 
 type Load = 'idle' | 'loading' | 'ok' | 'error'
 type Sheet = 'none' | 'location' | 'settings'
+/** Deals the wheel. Fast food, chains and places tagged for delivery come up more often than sit-down places. */
+const deal = (places: Place[], size: number) => sampleWeighted(places, size, (p) => (p.quick ? QUICK_WEIGHT : 1))
+
+/** The shortest time between two tick buzzes during a spin. */
+const BUZZ_GAP_MS = 60
+
+function buzz(pattern: number | number[]): void {
+  try {
+    navigator.vibrate?.(pattern)
+  } catch {
+    // Vibration is a nicety. A browser that refuses it changes nothing else.
+  }
+}
+
 type LocationIssue = 'denied' | 'unavailable' | 'insecure' | 'not_found' | 'unreachable' | 'bad_zip'
 
 const ISSUE_TEXT: Record<LocationIssue, string> = {
@@ -143,11 +156,14 @@ export default function App() {
   const [reviewPlace, setReviewPlace] = useState<string | null>(null)
   const [review, setReview] = useState<ReviewLookup | 'loading' | null>(null)
   const [sheet, setSheet] = useState<Sheet>('none')
+  const [reviewsOpen, setReviewsOpen] = useState(false)
+  const reviewsRef = useRef<HTMLElement>(null)
   const [locating, setLocating] = useState(false)
   const [issue, setIssue] = useState<LocationIssue | null>(null)
   const [zip, setZip] = useState('')
   const wheelRef = useRef<WheelHandle>(null)
   const spinAfterDeal = useRef(false)
+  const lastBuzz = useRef(0)
 
   const { theme, location, radiusMiles, wheelSize } = settings
   const update = useCallback((patch: Partial<Settings>) => setSettings((s) => ({ ...s, ...patch })), [])
@@ -196,15 +212,23 @@ export default function App() {
   )
 
   // Deal a fresh wheel whenever the list of candidates changes.
+  const dealt = wheelCount(wheelSize)
   useEffect(() => {
-    setWheel(sample(candidates, wheelSize))
-  }, [candidates, wheelSize])
+    setWheel(deal(candidates, dealt))
+    setWinner(null)
+  }, [candidates, dealt])
 
   const spin = useCallback(async () => {
     if (spinning || wheel.length === 0 || !wheelRef.current) return
     if (settings.sound) unlockSound()
     const index = pickWinner(wheel.length)
     const picked = wheel[index]
+    setWinner(null)
+    // The first buzz comes straight from the tap, which is what lets a browser allow the rest.
+    if (settings.haptics) {
+      buzz(12)
+      lastBuzz.current = performance.now()
+    }
     setSpinning(true)
     await wheelRef.current.spin(index)
     setSpinning(false)
@@ -212,7 +236,7 @@ export default function App() {
     setLastPick(picked.name)
     setReviewPlace(picked.name)
     if (settings.sound) playWin(theme)
-    if (settings.haptics) navigator.vibrate?.([30, 60, 30])
+    if (settings.haptics) buzz([45, 70, 45, 70, 110])
     setSettings((s) => ({
       ...s,
       history: [{ name: picked.name, emoji: picked.emoji, at: Date.now() }, ...s.history].slice(0, HISTORY_LIMIT),
@@ -222,17 +246,29 @@ export default function App() {
   // "Spin again" removes the pick, deals a new wheel, then spins it.
   useEffect(() => {
     if (!spinAfterDeal.current || winner || spinning) return
-    spinAfterDeal.current = false
-    if (wheel.length > 0) {
-      const timer = setTimeout(() => void spin(), 350)
-      return () => clearTimeout(timer)
+    if (wheel.length === 0) {
+      spinAfterDeal.current = false
+      return
     }
+    // The flag is cleared only when the spin starts, so a new deal in between does not cancel it.
+    const timer = setTimeout(() => {
+      spinAfterDeal.current = false
+      void spin()
+    }, 350)
+    return () => clearTimeout(timer)
   }, [wheel, winner, spinning, spin])
 
+  // A short buzz as wedges pass the pointer, for the whole spin. Early on the wedges pass faster
+  // than a phone can tick, so buzzes are spaced out to stay separate ticks; they get longer and
+  // further apart as the wheel slows. Browsers without vibration simply do nothing.
   const onTick = useCallback(
     (slow: boolean) => {
       if (settings.sound) playTick(theme)
-      if (settings.haptics && slow) navigator.vibrate?.(6)
+      if (!settings.haptics) return
+      const now = performance.now()
+      if (now - lastBuzz.current < BUZZ_GAP_MS) return
+      lastBuzz.current = now
+      buzz(slow ? 16 : 9)
     },
     [settings.sound, settings.haptics, theme],
   )
@@ -307,11 +343,14 @@ export default function App() {
       ? "You've turned down every place on the list."
       : filtered
         ? 'Nothing nearby matches that filter.'
-        : `No fast food found within ${radiusMiles} mi.`
+        : `No places found within ${radiusMiles} mi.`
     pose = karaPout
   } else if (spinning) {
     status = theme === 'zen' ? 'Breathe in.' : 'Spinning…'
     pose = karaSpin
+  } else if (winner) {
+    status = ''
+    pose = karaCheer
   } else {
     const shown = wheel.length
     status =
@@ -320,14 +359,17 @@ export default function App() {
         : `${shown} ${shown === 1 ? 'place' : 'places'} within ${radiusMiles} mi${filtered ? ' match your filter' : ''}.`
   }
 
-  const canSpin = load === 'ok' && wheel.length > 0 && !spinning && !winner
+  const showPick = winner !== null && !spinning
+  const canSpin = load === 'ok' && wheel.length > 0 && !spinning
 
   const reviewer = settings.wayneMode ? REVIEWERS.wayne : REVIEWERS.reviewbrah
-  const youtubeKey = settings.youtubeKey || siteKey
+  // The review player uses the key in the site's settings file. Nobody types a key into the app.
+  const youtubeKey = siteKey
 
   // With a key, find the channel's video about the chosen place and play it in the section.
   useEffect(() => {
-    if (!youtubeKey || !reviewPlace) {
+    // Nothing is looked up while the panel is closed, so a spin alone uses none of the key's allowance.
+    if (!youtubeKey || !reviewPlace || !reviewsOpen) {
       setReview(null)
       return
     }
@@ -339,7 +381,24 @@ export default function App() {
     return () => {
       current = false
     }
-  }, [reviewer, reviewPlace, youtubeKey])
+  }, [reviewer, reviewPlace, youtubeKey, reviewsOpen])
+
+  // The reviews panel closes on Escape or a tap outside it. It never takes focus by itself.
+  useEffect(() => {
+    if (!reviewsOpen) return
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setReviewsOpen(false)
+    const onDown = (e: PointerEvent) => {
+      const target = e.target as Element | null
+      if (reviewsRef.current?.contains(target) || target?.closest('[data-opens-reviews]')) return
+      setReviewsOpen(false)
+    }
+    document.addEventListener('keydown', onKey)
+    document.addEventListener('pointerdown', onDown)
+    return () => {
+      document.removeEventListener('keydown', onKey)
+      document.removeEventListener('pointerdown', onDown)
+    }
+  }, [reviewsOpen])
   const onWebAddress = window.location.protocol === 'https:' || window.location.protocol === 'http:'
   const reviewPlaces = wheel.map((p) => p.name).filter((name) => name !== lastPick)
 
@@ -400,15 +459,57 @@ export default function App() {
       )}
 
       <main className="stage">
+        {winner && !spinning && (
+          <div className="stage-fx" aria-hidden="true">
+            {theme === 'anime' ? (
+              <>
+                <span className="fx-rays" />
+                <span className="fx-sparks">
+                  {Array.from({ length: 12 }, (_, i) => (
+                    <span key={i} className="fx-spark" style={{ ['--i' as string]: i }} />
+                  ))}
+                </span>
+              </>
+            ) : (
+              <span className="fx-sparks">
+                <span className="fx-ring" />
+                <span className="fx-ring" />
+              </span>
+            )}
+          </div>
+        )}
         <div className={'wheel-wrap' + (wheel.length === 0 ? ' is-empty' : '') + (load === 'loading' ? ' is-loading' : '')}>
           <Wheel ref={wheelRef} places={wheel} theme={theme} onTick={onTick} />
         </div>
+        <button
+          className={'reviews-tab' + (reviewsOpen ? ' open' : '')}
+          data-opens-reviews
+          aria-expanded={reviewsOpen}
+          aria-controls="reviews-panel"
+          aria-label={`${reviewsOpen ? 'Close' : 'Open'} ${reviewer.name}'s reviews`}
+          onClick={() => setReviewsOpen((open) => !open)}
+        >
+          <img key={`${reviewer.name}:${lastPick ?? ''}`} src={settings.wayneMode ? chibiWayne : chibiReviewbrah} alt="" />
+        </button>
       </main>
 
       <footer className="dock">
         {theme === 'anime' && <img className="kara" src={pose} alt="Kara, the hostess" />}
         <div className="dock-main">
-          <p className="status" aria-live="polite">{status}</p>
+          <div className={'status' + (showPick ? ' pick' : '')} aria-live="polite">
+            {showPick ? (
+              <>
+                <span className="pick-kicker">{theme === 'zen' ? 'The wheel settled on' : 'The wheel picked'}</span>
+                <strong className="pick-name"><span>{winner.name}</span></strong>
+                <span className="pick-meta">
+                  {winner.emoji} {winner.categoryLabel} · {formatDistance(winner.distanceM)} ·{' '}
+                  <span className={winner.openNow === false ? 'warn' : ''}>{openText(winner.openNow)}</span>
+                </span>
+              </>
+            ) : (
+              status
+            )}
+          </div>
           <div className="dock-actions">
             {needsLocation ? (
               <button className="primary" onClick={() => setSheet('location')}>Set Location</button>
@@ -422,13 +523,18 @@ export default function App() {
               ) : (
                 <button className="primary" onClick={() => setSheet('location')}>Change Area</button>
               )
+            ) : showPick ? (
+              <>
+                <a className="primary link pick-go" href={winner.links.doordash} target="_blank" rel="noopener noreferrer">Open in DoorDash</a>
+                <button className="secondary" onClick={spinAgain}>{theme === 'zen' ? 'Once More' : 'Spin Again'}</button>
+              </>
             ) : (
               <>
                 <button className="primary spin" onClick={() => void spin()} disabled={!canSpin}>
                   {theme === 'zen' ? 'Let Go' : 'Spin'}
                 </button>
                 {candidates.length > wheel.length && (
-                  <button className="secondary" onClick={() => setWheel(sample(candidates, wheelSize))} disabled={!canSpin}>
+                  <button className="secondary" onClick={() => { setWheel(deal(candidates, dealt)); setWinner(null) }} disabled={!canSpin}>
                     Shuffle
                   </button>
                 )}
@@ -437,6 +543,27 @@ export default function App() {
           </div>
         </div>
       </footer>
+
+      {showPick && (
+        <div className="pick-more">
+          <p className="pick-sub">
+            {[
+              deliveryText(winner.delivery),
+              winner.address,
+              winner.locationsNearby > 1 ? `${winner.locationsNearby} locations nearby, this is the closest` : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </p>
+          <div className="result-links">
+            <a href={winner.links.ubereats} target="_blank" rel="noopener noreferrer">Uber Eats</a>
+            <a href={winner.links.grubhub} target="_blank" rel="noopener noreferrer">Grubhub</a>
+            <a href={winner.links.maps} target="_blank" rel="noopener noreferrer">Directions</a>
+            {winner.links.website && <a href={winner.links.website} target="_blank" rel="noopener noreferrer">Website</a>}
+            <button data-opens-reviews onClick={() => setReviewsOpen(true)}>{reviewer.name}'s Review</button>
+          </div>
+        </div>
+      )}
 
       {load === 'error' && !needsLocation && (
         <div className="lookup-details">
@@ -449,7 +576,13 @@ export default function App() {
           </ul>
         </div>
       )}
-      <section className="reviews" aria-label="Reviews">
+      <section
+        id="reviews-panel"
+        ref={reviewsRef}
+        className={'reviews' + (reviewsOpen ? ' open' : '')}
+        aria-label="Reviews"
+        aria-hidden={!reviewsOpen}
+      >
         <div className="reviews-head">
           <img
             className="reviews-chibi"
@@ -460,14 +593,12 @@ export default function App() {
             <h2>{reviewer.name}'s Reviews</h2>
             <p>{reviewer.channel} on YouTube</p>
           </div>
+          <button className="icon-btn reviews-close" aria-label="Close reviews" onClick={() => setReviewsOpen(false)}>
+            {Icon.close}
+          </button>
         </div>
         <Toggle label="Wayne mode" value={settings.wayneMode} onChange={(v) => update({ wayneMode: v })} />
-        {!youtubeKey ? (
-          <div className="reviews-setup">
-            <p className="reviews-note">To play a review of the pick here, add a YouTube key in Settings.</p>
-            <button className="secondary" onClick={() => setSheet('settings')}>Add YouTube Key</button>
-          </div>
-        ) : !reviewPlace ? (
+        {!youtubeKey ? null : !reviewPlace ? (
           <p className="reviews-note">Spin the wheel, or tap a place below, to play a review here.</p>
         ) : review === 'loading' || review === null ? (
           <p className="reviews-note" aria-live="polite">Looking for a review of {reviewPlace}.</p>
@@ -538,48 +669,6 @@ export default function App() {
         {total > 0 && load === 'ok' ? ` · ${total} found nearby` : ''}
       </p>
 
-      {winner && (
-        <div className="backdrop result-backdrop">
-          <section className="result" role="dialog" aria-modal="true" aria-label="The pick">
-            {theme === 'anime' ? (
-              <div className="result-art" aria-hidden="true">
-                <img className="burst" src={burstUrl} alt="" />
-                <img className="result-kara" src={karaCheer} alt="" />
-              </div>
-            ) : (
-              <img className="result-seal" src={sealUrl} alt="" />
-            )}
-            <p className="result-kicker">{theme === 'zen' ? 'The wheel settled on' : 'The wheel picked'}</p>
-            <h2 className="result-name">{winner.name}</h2>
-            <p className="result-meta">
-              <span>{winner.emoji} {winner.categoryLabel}</span>
-              <span>{formatDistance(winner.distanceM)}</span>
-              <span className={winner.openNow === false ? 'warn' : ''}>{openText(winner.openNow)}</span>
-              <span>{deliveryText(winner.delivery)}</span>
-            </p>
-            {(winner.address || winner.locationsNearby > 1) && (
-              <p className="result-sub">
-                {[winner.address, winner.locationsNearby > 1 ? `${winner.locationsNearby} locations nearby, this is the closest` : '']
-                  .filter(Boolean)
-                  .join(' · ')}
-              </p>
-            )}
-            <a className="primary link" href={winner.links.doordash} target="_blank" rel="noopener noreferrer">Open in DoorDash</a>
-            <div className="result-links">
-              <a href={winner.links.ubereats} target="_blank" rel="noopener noreferrer">Uber Eats</a>
-              <a href={winner.links.grubhub} target="_blank" rel="noopener noreferrer">Grubhub</a>
-              <a href={winner.links.maps} target="_blank" rel="noopener noreferrer">Directions</a>
-              {winner.links.website && <a href={winner.links.website} target="_blank" rel="noopener noreferrer">Website</a>}
-              <a href={reviewSearchUrl(reviewer, winner.name)} target="_blank" rel="noopener noreferrer">{reviewer.name}'s Reviews</a>
-            </div>
-            <div className="result-actions">
-              <button className="secondary" onClick={spinAgain}>Not This One, Spin Again</button>
-              <button className="secondary" onClick={() => setWinner(null)}>Done</button>
-            </div>
-          </section>
-        </div>
-      )}
-
       {(sheet === 'location' || (needsLocation && sheet !== 'settings')) && (
         <BottomSheet title="Where Are You?" onClose={location ? () => setSheet('none') : undefined}>
           <button className="primary" onClick={() => void fromDevice()} disabled={locating}>
@@ -605,32 +694,30 @@ export default function App() {
 
       {sheet === 'settings' && (
         <BottomSheet title="Settings" onClose={() => setSheet('none')}>
-          <Segmented label="Mode" value={theme} options={['anime', 'zen'] as const} text={(v) => (v === 'anime' ? 'Anime' : 'Zen')} onChange={(v) => update({ theme: v })} />
-          <Segmented label="Places on the wheel" value={wheelSize} options={WHEEL_SIZES} onChange={(v) => update({ wheelSize: v })} />
+          <div className="field">
+            <label className="field-label" htmlFor="wheel-size">Places on the wheel</label>
+            <div className="zip">
+              <input
+                id="wheel-size"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={3}
+                placeholder="All"
+                value={wheelSize > 0 ? String(wheelSize) : ''}
+                onChange={(e) => {
+                  const n = parseInt(e.target.value.replace(/\D/g, ''), 10)
+                  update({ wheelSize: Number.isFinite(n) ? Math.min(WHEEL_MAX, n) : 0 })
+                }}
+              />
+              <button className={'secondary' + (wheelSize === 0 ? ' on' : '')} aria-pressed={wheelSize === 0} onClick={() => update({ wheelSize: 0 })}>
+                All
+              </button>
+            </div>
+            <p className="fineprint">Type any number, or choose All to put every place that passes the filter on the wheel.</p>
+          </div>
           <Segmented label="Search radius" value={radiusMiles} options={RADIUS_CHOICES} text={(v) => `${v} mi`} onChange={(v) => update({ radiusMiles: v })} />
           <Toggle label="Sound" value={settings.sound} onChange={(v) => update({ sound: v })} />
           <Toggle label="Vibration" value={settings.haptics} onChange={(v) => update({ haptics: v })} />
-          <div className="field">
-            <label className="field-label" htmlFor="youtube-key">YouTube key</label>
-            <div className="zip">
-              <input
-                id="youtube-key"
-                type="text"
-                inputMode="text"
-                autoComplete="off"
-                autoCapitalize="off"
-                spellCheck={false}
-                placeholder="Optional"
-                value={settings.youtubeKey}
-                onChange={(e) => update({ youtubeKey: e.target.value.trim() })}
-              />
-            </div>
-            <p className="fineprint">
-              {siteKey
-                ? 'This site already has a key for the review player. A key typed here is used instead; it stays in this browser and goes only to Google.'
-                : 'With a YouTube Data API key, a review of the pick plays in the reviews section. The key stays in this browser and goes only to Google.'}
-            </p>
-          </div>
           {settings.history.length > 0 && (
             <div className="field">
               <div className="field-label">Recent picks</div>

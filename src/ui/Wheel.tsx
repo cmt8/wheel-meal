@@ -104,7 +104,12 @@ export const Wheel = forwardRef<WheelHandle, Props>(function Wheel({ places, the
   }))
 
   const a = n > 0 ? 360 / n : 360
-  const fontSize = theme === 'zen' ? (n <= 6 ? 8 : n <= 8 ? 7.4 : n <= 10 ? 6.6 : 6) : n <= 6 ? 9.6 : n <= 8 ? 8.6 : n <= 10 ? 7.6 : 6.9
+  // Names shrink as the wedges get thinner, and are left off once they would be too small to read.
+  const baseFont = theme === 'zen' ? (n <= 6 ? 8 : n <= 8 ? 7.4 : n <= 10 ? 6.6 : 6) : n <= 6 ? 9.6 : n <= 8 ? 8.6 : n <= 10 ? 7.6 : 6.9
+  const fontSize = Math.min(baseFont, (theme === 'zen' ? 194 : 262) / Math.max(n, 1))
+  const showLabels = fontSize >= 2.2
+  const wedgeStroke = n <= 16 ? 1.8 : Math.max(0.25, (1.8 * 16) / n)
+  const dots = Math.min(Math.max(n, 6) * 2, 48)
 
   return (
     <svg className="wheel" viewBox="-110 -122 220 236" role="img" aria-label={`Wheel with ${n} places`}>
@@ -118,10 +123,10 @@ export const Wheel = forwardRef<WheelHandle, Props>(function Wheel({ places, the
               places.map((p, i) => {
                 let fill = CANDY[i % CANDY.length]
                 if (i === n - 1 && fill === CANDY[0]) fill = CANDY[3]
-                return <path key={p.id} d={wedgePath(i, n, 96)} fill={fill} stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
+                return <path key={p.id} d={wedgePath(i, n, 96)} fill={fill} stroke={INK} strokeWidth={wedgeStroke} strokeLinejoin="round" />
               })
             )}
-            {places.map((p, i) => {
+            {showLabels && places.map((p, i) => {
               const label = fitLabel(p.name, fontSize, 62, 0.56)
               return (
                 <text
@@ -142,8 +147,8 @@ export const Wheel = forwardRef<WheelHandle, Props>(function Wheel({ places, the
             })}
             <circle r="96" fill="none" stroke={INK} strokeWidth="5.5" />
             <circle r="96" fill="none" stroke="#fff" strokeWidth="1.6" />
-            {Array.from({ length: Math.max(n, 6) * 2 }, (_, i) => {
-              const [x, y] = polar((i * 360) / (Math.max(n, 6) * 2), 96)
+            {Array.from({ length: dots }, (_, i) => {
+              const [x, y] = polar((i * 360) / dots, 96)
               return <circle key={i} cx={x} cy={y} r="1.9" fill={i % 2 ? '#FFE66D' : '#fff'} stroke={INK} strokeWidth="0.7" />
             })}
           </g>
@@ -161,9 +166,9 @@ export const Wheel = forwardRef<WheelHandle, Props>(function Wheel({ places, the
               places.map((p, i) => {
                 const [x1, y1] = polar(i * a, 20)
                 const [x2, y2] = polar(i * a, 66)
-                return <line key={p.id} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#1F1D1A" strokeOpacity="0.16" strokeWidth="0.5" />
+                return <line key={p.id} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#1F1D1A" strokeOpacity="0.16" strokeWidth={n <= 40 ? 0.5 : 0.25} />
               })}
-            {places.map((p, i) => {
+            {showLabels && places.map((p, i) => {
               const label = fitLabel(p.name, fontSize, 46, 0.5)
               return (
                 <text

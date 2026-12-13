@@ -1,4 +1,4 @@
-// Finds fast food near a point from OpenStreetMap, straight from the browser. No server, no key.
+// Finds places to eat near a point from OpenStreetMap, straight from the browser. No server, no key.
 
 import { CUISINES, categoryById } from './foodbook'
 import { isOpenAt } from './hours'
@@ -16,8 +16,8 @@ const NOMINATIM = 'https://nominatim.openstreetmap.org'
 const ZIPPOPOTAM = 'https://api.zippopotam.us/us'
 const TIMEOUT_MS = 25_000
 /** The server is told to give up after this long, so its answer arrives before the client stops waiting. */
-const SERVER_TIMEOUT_S = 20
-const OVERPASS_TIMEOUT_MS = 32_000
+const SERVER_TIMEOUT_S = 25
+const OVERPASS_TIMEOUT_MS = 38_000
 const HEDGE_MS = 4_000
 
 export type LookupErrorKind = 'unreachable' | 'not_found'
@@ -40,14 +40,21 @@ export interface OsmElement {
   tags?: Record<string, string>
 }
 
+/**
+ * What counts as a place to eat. Delivery apps carry ordinary restaurants and local cafes as well
+ * as fast food, and the map rarely says whether a place delivers, so nothing is left out for
+ * lacking a delivery tag. Bars and pubs are left out.
+ */
+export const FOOD_AMENITIES = ['fast_food', 'restaurant', 'cafe', 'ice_cream']
+export const FOOD_SHOPS = ['bakery', 'pastry', 'ice_cream']
+
 export function buildOverpassQuery(lat: number, lon: number, radiusM: number): string {
   const around = `(around:${Math.round(radiusM)},${lat.toFixed(5)},${lon.toFixed(5)})`
   return [
     `[out:json][timeout:${SERVER_TIMEOUT_S}];`,
     '(',
-    `  nwr["amenity"="fast_food"]${around};`,
-    `  nwr["amenity"="restaurant"]["delivery"~"^(yes|only)$"]${around};`,
-    `  nwr["amenity"~"^(cafe|ice_cream)$"]["brand"]${around};`,
+    `  nwr["amenity"~"^(${FOOD_AMENITIES.join('|')})$"]${around};`,
+    `  nwr["shop"~"^(${FOOD_SHOPS.join('|')})$"]${around};`,
     ');',
     'out center tags;',
   ].join('\n')
@@ -71,8 +78,9 @@ function categoriesFor(tags: Record<string, string>): string[] {
     if (id && !out.includes(id)) out.push(id)
   }
   if (out.length) return out
-  if (tags.amenity === 'ice_cream') return ['dessert']
+  if (tags.amenity === 'ice_cream' || tags.shop === 'ice_cream' || tags.shop === 'pastry') return ['dessert']
   if (tags.amenity === 'cafe') return ['coffee']
+  if (tags.shop === 'bakery') return ['breakfast']
   return ['other']
 }
 
@@ -84,7 +92,10 @@ function httpsUrl(raw: string | undefined): string | undefined {
   return undefined
 }
 
-/** Turns Overpass elements into places: one per name (the nearest), sorted nearest first. */
+/**
+ * Turns Overpass elements into places: one per name (the nearest), sorted nearest first.
+ * Only an element with no name or no position is dropped.
+ */
 export function mapElements(elements: readonly OsmElement[], origin: { lat: number; lon: number }, now: Date): Place[] {
   const byName = new Map<string, Place>()
   for (const el of elements) {
@@ -93,13 +104,19 @@ export function mapElements(elements: readonly OsmElement[], origin: { lat: numb
     const lat = el.lat ?? el.center?.lat
     const lon = el.lon ?? el.center?.lon
     if (!name || lat == null || lon == null) continue
-    if (tags.delivery === 'no') continue
 
     const brand = brandFor(tags.brand, tags.name)
     const categories = categoriesFor(tags)
     const category = categoryById(categories[0])
     const delivery: Delivery =
-      tags.delivery === 'yes' || tags.delivery === 'only' ? 'yes' : brand?.delivers ? 'likely' : 'unknown'
+      tags.delivery === 'yes' || tags.delivery === 'only'
+        ? 'yes'
+        : brand?.delivers
+          ? 'likely'
+          : tags.delivery === 'no'
+            ? 'no'
+            : 'unknown'
+    const quick = delivery !== 'no' && (tags.amenity === 'fast_food' || !!tags.brand || !!brand || delivery === 'yes')
     const q = encodeURIComponent(name)
     const place: Place = {
       id: `osm:${el.type}/${el.id}`,
@@ -116,6 +133,7 @@ export function mapElements(elements: readonly OsmElement[], origin: { lat: numb
       openNow: isOpenAt(tags.opening_hours, now),
       hours: tags.opening_hours,
       delivery,
+      quick,
       locationsNearby: 1,
       links: {
         doordash: `https://www.doordash.com/search/store/${q}/`,
@@ -287,7 +305,7 @@ export function queryOverpass(query: string, options: OverpassOptions = {}): Pro
 const cache = new Map<string, OsmElement[]>()
 const inFlight = new Map<string, Promise<OsmElement[]>>()
 
-/** Every fast food place within `radiusM` of the point, unfiltered. Cached for the session. */
+/** Every place to eat within `radiusM` of the point, unfiltered. Cached for the session. */
 export async function fetchNearby(point: { lat: number; lon: number }, radiusM: number, now = new Date()): Promise<Place[]> {
   const key = `${point.lat.toFixed(3)},${point.lon.toFixed(3)},${Math.round(radiusM)}`
   let elements = cache.get(key)

@@ -21,6 +21,22 @@ export function sample<T>(items: readonly T[], size: number, rng: Rng = Math.ran
   return copy.slice(0, Math.max(0, size))
 }
 
+/**
+ * A random sample of at most `size` items, in random order, where an item with weight 3 is about
+ * three times as likely to be dealt as one with weight 1. Every item can still come up.
+ */
+export function sampleWeighted<T>(items: readonly T[], size: number, weight: (item: T) => number, rng: Rng = Math.random): T[] {
+  // Efraimidis-Spirakis: order by u^(1/w), largest first.
+  return items
+    .map((item) => ({ item, key: Math.pow(Math.max(rng(), Number.EPSILON), 1 / Math.max(weight(item), 0.001)) }))
+    .sort((a, b) => b.key - a.key)
+    .slice(0, Math.max(0, size))
+    .map((entry) => entry.item)
+}
+
+/** How much more often a quick place is dealt onto the wheel than a sit-down one. */
+export const QUICK_WEIGHT = 3
+
 export function pickWinner(count: number, rng: Rng = Math.random): number {
   return Math.min(count - 1, Math.floor(rng() * count))
 }

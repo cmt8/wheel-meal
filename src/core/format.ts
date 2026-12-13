@@ -23,6 +23,7 @@ export function openText(openNow: boolean | null): string {
 export function deliveryText(delivery: Delivery): string {
   if (delivery === 'yes') return 'Delivers'
   if (delivery === 'likely') return 'Usually on delivery apps'
+  if (delivery === 'no') return 'No delivery of its own'
   return 'Delivery not listed'
 }
 
