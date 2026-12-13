@@ -5,19 +5,29 @@ import { isOpenAt } from './hours'
 import { brandFor, normalize } from './text'
 import type { Delivery, GeoPoint, Place } from './types'
 
+// Public Overpass servers, in the order they are tried. The first is tried at once; each next
+// one starts when the one before fails or has been quiet for a few seconds. First answer wins.
 export const OVERPASS_ENDPOINTS = [
   'https://overpass.private.coffee/api/interpreter',
+  'https://ovp.dresel.systems/api-na/interpreter',
   'https://overpass-api.de/api/interpreter',
 ]
 const NOMINATIM = 'https://nominatim.openstreetmap.org'
 const ZIPPOPOTAM = 'https://api.zippopotam.us/us'
 const TIMEOUT_MS = 25_000
+/** The server is told to give up after this long, so its answer arrives before the client stops waiting. */
+const SERVER_TIMEOUT_S = 20
+const OVERPASS_TIMEOUT_MS = 32_000
+const HEDGE_MS = 4_000
 
 export type LookupErrorKind = 'unreachable' | 'not_found'
 
 export class LookupError extends Error {
-  constructor(public kind: LookupErrorKind, message: string) {
+  /** One line per server tried, such as "overpass-api.de: HTTP 504". Never holds a location. */
+  details: string[]
+  constructor(public kind: LookupErrorKind, message: string, details: string[] = []) {
     super(message)
+    this.details = details
   }
 }
 
@@ -33,7 +43,7 @@ export interface OsmElement {
 export function buildOverpassQuery(lat: number, lon: number, radiusM: number): string {
   const around = `(around:${Math.round(radiusM)},${lat.toFixed(5)},${lon.toFixed(5)})`
   return [
-    '[out:json][timeout:25];',
+    `[out:json][timeout:${SERVER_TIMEOUT_S}];`,
     '(',
     `  nwr["amenity"="fast_food"]${around};`,
     `  nwr["amenity"="restaurant"]["delivery"~"^(yes|only)$"]${around};`,
@@ -141,30 +151,153 @@ async function fetchJson(url: string, init?: RequestInit): Promise<{ status: num
   }
 }
 
+export interface OverpassOptions {
+  endpoints?: string[]
+  fetchFn?: typeof fetch
+  timeoutMs?: number
+  hedgeMs?: number
+}
+
+class AttemptError extends Error {}
+
+/** Why one request failed, in a few plain words. Holds no part of the query. */
+function reasonFor(e: unknown, timedOut: boolean, timeoutMs: number): string {
+  if (e instanceof AttemptError) return e.message
+  if (timedOut) return `no answer in ${Math.round(timeoutMs / 1000)} s`
+  return 'network error'
+}
+
+/** One request to one server. Resolves with the elements or throws an AttemptError with the reason. */
+async function attempt(
+  endpoint: string,
+  query: string,
+  method: 'POST' | 'GET',
+  fetchFn: typeof fetch,
+  timeoutMs: number,
+  outer: AbortSignal,
+): Promise<OsmElement[]> {
+  const abort = new AbortController()
+  let timedOut = false
+  const timer = setTimeout(() => {
+    timedOut = true
+    abort.abort()
+  }, timeoutMs)
+  const onOuter = () => abort.abort()
+  outer.addEventListener('abort', onOuter)
+  try {
+    const data = 'data=' + encodeURIComponent(query)
+    const res =
+      method === 'POST'
+        ? await fetchFn(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: data,
+            signal: abort.signal,
+          })
+        : await fetchFn(`${endpoint}?${data}`, { signal: abort.signal })
+    if (!res.ok) throw new AttemptError(`HTTP ${res.status}`)
+    let body: any
+    try {
+      body = await res.json()
+    } catch (e) {
+      if (timedOut || outer.aborted) throw e
+      throw new AttemptError('answer was not map data')
+    }
+    if (!Array.isArray(body?.elements)) throw new AttemptError('answer was not map data')
+    const remark = typeof body.remark === 'string' ? body.remark.toLowerCase() : ''
+    if (body.elements.length === 0 && remark.includes('error')) {
+      throw new AttemptError(remark.includes('timed out') ? 'server ran out of time' : 'server could not finish the query')
+    }
+    return body.elements as OsmElement[]
+  } catch (e) {
+    throw new AttemptError(reasonFor(e, timedOut, timeoutMs))
+  } finally {
+    clearTimeout(timer)
+    outer.removeEventListener('abort', onOuter)
+  }
+}
+
+/**
+ * Sends the query to the public servers and returns the first good answer. A server that fails
+ * with a network error by POST is asked once more by GET. Throws LookupError('unreachable') with
+ * one line per server when none answers.
+ */
+export function queryOverpass(query: string, options: OverpassOptions = {}): Promise<OsmElement[]> {
+  const endpoints = options.endpoints ?? OVERPASS_ENDPOINTS
+  const fetchFn = options.fetchFn ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init))
+  const timeoutMs = options.timeoutMs ?? OVERPASS_TIMEOUT_MS
+  const hedgeMs = options.hedgeMs ?? HEDGE_MS
+  const stop = new AbortController()
+  const details: string[] = new Array(endpoints.length).fill('')
+
+  return new Promise<OsmElement[]>((resolve, reject) => {
+    let started = 0
+    let finished = 0
+    let settled = false
+    let hedge: ReturnType<typeof setTimeout> | undefined
+
+    const startNext = () => {
+      clearTimeout(hedge)
+      if (settled || started >= endpoints.length) return
+      const index = started++
+      const endpoint = endpoints[index]
+      const host = new URL(endpoint).host
+      if (started < endpoints.length) hedge = setTimeout(startNext, hedgeMs)
+
+      const run = async (): Promise<OsmElement[]> => {
+        try {
+          return await attempt(endpoint, query, 'POST', fetchFn, timeoutMs, stop.signal)
+        } catch (first) {
+          const why = (first as Error).message
+          if (why !== 'network error' || stop.signal.aborted) throw first
+          try {
+            return await attempt(endpoint, query, 'GET', fetchFn, timeoutMs, stop.signal)
+          } catch (second) {
+            const again = (second as Error).message
+            throw new AttemptError(again === why ? why : `${why}, then ${again}`)
+          }
+        }
+      }
+
+      run().then(
+        (elements) => {
+          if (settled) return
+          settled = true
+          clearTimeout(hedge)
+          stop.abort()
+          resolve(elements)
+        },
+        (e: Error) => {
+          if (settled) return
+          details[index] = `${host}: ${e.message}`
+          finished++
+          if (finished === endpoints.length) {
+            settled = true
+            reject(new LookupError('unreachable', 'The map service did not answer.', details))
+          } else {
+            startNext()
+          }
+        },
+      )
+    }
+    startNext()
+  })
+}
+
 const cache = new Map<string, OsmElement[]>()
+const inFlight = new Map<string, Promise<OsmElement[]>>()
 
 /** Every fast food place within `radiusM` of the point, unfiltered. Cached for the session. */
 export async function fetchNearby(point: { lat: number; lon: number }, radiusM: number, now = new Date()): Promise<Place[]> {
   const key = `${point.lat.toFixed(3)},${point.lon.toFixed(3)},${Math.round(radiusM)}`
   let elements = cache.get(key)
   if (!elements) {
-    const body = 'data=' + encodeURIComponent(buildOverpassQuery(point.lat, point.lon, radiusM))
-    for (const endpoint of OVERPASS_ENDPOINTS) {
-      try {
-        const res = await fetchJson(endpoint, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-          body,
-        })
-        if (res.status === 200 && Array.isArray(res.body?.elements)) {
-          elements = res.body.elements as OsmElement[]
-          break
-        }
-      } catch {
-        // Try the next endpoint.
-      }
+    let pending = inFlight.get(key)
+    if (!pending) {
+      pending = queryOverpass(buildOverpassQuery(point.lat, point.lon, radiusM)).finally(() => inFlight.delete(key))
+      inFlight.set(key, pending)
     }
-    if (!elements) throw new LookupError('unreachable', 'The map service did not answer.')
+    elements = await pending
     cache.set(key, elements)
   }
   return mapElements(elements, point, now)

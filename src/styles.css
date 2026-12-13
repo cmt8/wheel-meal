@@ -1127,3 +1127,27 @@ html[data-theme='zen'] .reviews-places {
     animation-iteration-count: 1 !important;
   }
 }
+
+/* Lookup failure details: small, plain, selectable so they can be copied. */
+.lookup-details {
+  margin: 6px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  user-select: text;
+  -webkit-user-select: text;
+  overflow-wrap: anywhere;
+}
+.lookup-details p {
+  margin: 0 0 2px;
+  font-weight: 700;
+}
+.lookup-details ul {
+  margin: 0;
+  padding: 0 0 0 16px;
+}
+html[data-theme='anime'] .lookup-details {
+  color: #4a3a66;
+}
+html[data-theme='zen'] .lookup-details {
+  opacity: 0.75;
+}

@@ -22,7 +22,11 @@ browsers show it as plain text. Opening it as a file in a desktop browser works.
 
 ## What it talks to
 
-- OpenStreetMap's Overpass service for nearby places (free, no key).
+- OpenStreetMap's Overpass service for nearby places (free, no key). Three public servers are
+  tried: `overpass.private.coffee`, `ovp.dresel.systems` (its North America data) and
+  `overpass-api.de`. The first is asked at once; each next one starts when the one before fails
+  or stays quiet for four seconds, and the first good answer wins. When none answers, the page
+  lists what each server said, with no location in it.
 - Zippopotam.us, then OpenStreetMap's Nominatim, to turn a US zip code into a spot on the map.
 - Links out to DoorDash, Uber Eats, Grubhub, Google Maps and YouTube. DoorDash has no public
   list of nearby restaurants, so the pick opens as a DoorDash search for the place's name.
@@ -39,6 +43,15 @@ The reviews section covers two channels: Reviewbrah is TheReportOfTheWeek
   day by default, so answers are kept for a week.
 - The player needs the app opened from a web address (see "Open it").
 
+### A key for every visitor
+
+`config.json`, next to the page, can hold one YouTube Data API key that every visitor uses, so
+nobody has to type one. Put the key between the quotes on the `youtubeKey` line. The page reads
+the file each time it opens, so a change needs no rebuild. A key typed in Settings is used
+instead of it. The file is public, so restrict the key in Google Cloud to the site's address
+(as a website restriction) and to the YouTube Data API, and remember that every visitor draws
+on the same daily search limit.
+
 ## Change it
 
     npm install
@@ -47,12 +60,13 @@ The reviews section covers two channels: Reviewbrah is TheReportOfTheWeek
     npm run dev      # live preview while editing
 
 `tools/walkthrough.mjs` drives the built file in a headless browser with sample places and saves
-screenshots. `design-src/chibi_gen.py` draws the two reviewer chibis.
+screenshots; `tools/sitecheck.mjs` checks the failed-lookup screen and `config.json` over http. `design-src/chibi_gen.py` draws the two reviewer chibis.
 
 ## Not yet tried on a real device
 
-The live map lookups, location on a phone, the delivery apps' search links, and the YouTube
-search and player were written without access to those services, so they are untested.
+Location on a phone, the delivery apps' search links, and the YouTube search and player were
+written without access to those services, so they are untested. The first live try of the map
+lookup on a phone failed; the lookup now tries three servers and shows each one's reason.
 
 ## Credits
 
@@ -62,4 +76,4 @@ Shippori Mincho B1, each under the SIL Open Font License (see `licenses/`).
 ## Hosting
 
 `docs/index.html` is the built page, and GitHub Pages serves the `docs` folder of the `main`
-branch. After a change, run `npm run build` and copy `dist/index.html` to `docs/index.html`.
+branch. After a change, run `npm run build` and copy `dist/index.html` to `docs/index.html`. `docs/config.json` is the live copy of the site settings file; edit it there.

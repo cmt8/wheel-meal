@@ -37,7 +37,7 @@ try {
     const url = route.request().url()
     const json = (body) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) })
     if (url.includes('zippopotam')) return json({ places: [{ 'place name': 'Litchfield', 'state abbreviation': 'IL', latitude: '39.1638', longitude: '-89.7674' }] })
-    if (url.includes('/api/interpreter')) return json({ elements })
+    if (url.includes('/interpreter')) return json({ elements })
     // YouTube's search, answered with one made-up video per place so the key path can be walked.
     if (url.startsWith('https://www.googleapis.com/youtube/v3/search')) {
       const q = new URL(url)

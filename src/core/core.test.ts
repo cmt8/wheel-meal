@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { parseSiteConfig } from './config'
 import { applyFilter } from './filter'
 import { formatDistance } from './format'
 import { isOpenAt } from './hours'
-import { buildOverpassQuery, mapElements, type OsmElement } from './osm'
+import { buildOverpassQuery, LookupError, mapElements, OVERPASS_ENDPOINTS, queryOverpass, type OsmElement } from './osm'
 import { parseQuery } from './parser'
 import { newestVideosUrl, REVIEWERS, reviewSearchUrl } from './reviews'
 import { buildSearchUrl, parseSearch, playerUrl } from './youtube'
@@ -212,5 +213,77 @@ describe('wheel', () => {
     expect(parseSearch({ items: [] })).toBeNull()
     expect(parseSearch({ error: { code: 403 } })).toBeNull()
     expect(playerUrl('abcDEF_-123')).toBe('https://www.youtube-nocookie.com/embed/abcDEF_-123')
+  })
+})
+
+describe('map lookup across servers', () => {
+  const servers = ['https://one.example/api/interpreter', 'https://two.example/api/interpreter', 'https://three.example/api/interpreter']
+  const answer = (status: number, body?: unknown) =>
+    ({ ok: status >= 200 && status < 300, status, json: async () => { if (body === undefined) throw new Error('not json'); return body } }) as Response
+  const hostOf = (input: RequestInfo | URL) => new URL(String(input)).host
+
+  it('lists three servers, all https interpreters', () => {
+    expect(OVERPASS_ENDPOINTS.length).toBe(3)
+    for (const e of OVERPASS_ENDPOINTS) expect(e).toMatch(/^https:\/\/[a-z.-]+\/api(-na)?\/interpreter$/)
+  })
+
+  it('moves to the next server when one fails, and returns the first good answer', async () => {
+    const asked: string[] = []
+    const fetchFn = (async (input: RequestInfo | URL) => {
+      asked.push(hostOf(input))
+      return hostOf(input) === 'one.example' ? answer(504) : answer(200, { elements: [{ type: 'node', id: 9 }] })
+    }) as typeof fetch
+    const got = await queryOverpass('q', { endpoints: servers, fetchFn, hedgeMs: 5000, timeoutMs: 5000 })
+    expect(got).toEqual([{ type: 'node', id: 9 }])
+    expect(asked).toEqual(['one.example', 'two.example'])
+  })
+
+  it('starts the next server when the first is slow', async () => {
+    const fetchFn = ((input: RequestInfo | URL, init?: RequestInit) =>
+      hostOf(input) === 'one.example'
+        ? new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('stopped', 'AbortError'))))
+        : Promise.resolve(answer(200, { elements: [] }))) as typeof fetch
+    const got = await queryOverpass('q', { endpoints: servers, fetchFn, hedgeMs: 20, timeoutMs: 5000 })
+    expect(got).toEqual([])
+  })
+
+  it('reports a reason for every server when none answers, with no part of the query', async () => {
+    const methods: string[] = []
+    const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      methods.push(`${hostOf(input)} ${init?.method ?? 'GET'}`)
+      if (hostOf(input) === 'one.example') return answer(429)
+      if (hostOf(input) === 'two.example') throw new TypeError('Failed to fetch')
+      return answer(200, { elements: [], remark: 'runtime error: Query timed out in "query" at line 3 after 21 seconds.' })
+    }) as typeof fetch
+    const err = await queryOverpass('SECRETQUERY 39.1,-89.7', { endpoints: servers, fetchFn, hedgeMs: 5000, timeoutMs: 5000 }).catch((e) => e)
+    expect(err).toBeInstanceOf(LookupError)
+    expect(err.details).toEqual(['one.example: HTTP 429', 'two.example: network error', 'three.example: server ran out of time'])
+    expect(methods).toEqual(['one.example POST', 'two.example POST', 'two.example GET', 'three.example POST'])
+    expect(err.details.join(' ')).not.toMatch(/SECRETQUERY|39\.1/)
+  })
+
+  it('reports a server that never answers as a timeout', async () => {
+    const fetchFn = ((_: RequestInfo | URL, init?: RequestInit) =>
+      new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('stopped', 'AbortError'))))) as typeof fetch
+    const err = await queryOverpass('q', { endpoints: servers.slice(0, 1), fetchFn, hedgeMs: 10, timeoutMs: 1000 }).catch((e) => e)
+    expect(err.details).toEqual(['one.example: no answer in 1 s'])
+  })
+
+  it('rejects an answer that is not map data', async () => {
+    const fetchFn = (async () => answer(200)) as typeof fetch
+    const err = await queryOverpass('q', { endpoints: servers.slice(0, 1), fetchFn }).catch((e) => e)
+    expect(err.details).toEqual(['one.example: answer was not map data'])
+  })
+})
+
+describe('site settings file', () => {
+  it('takes a plausible key and nothing else', () => {
+    expect(parseSiteConfig({ youtubeKey: '  ABCDEFGHIJKLMNOPQRSTUVWXYZ_abc-123  ' }).youtubeKey).toBe('ABCDEFGHIJKLMNOPQRSTUVWXYZ_abc-123')
+    expect(parseSiteConfig({ note: 'x', youtubeKey: '' }).youtubeKey).toBe('')
+    expect(parseSiteConfig({ youtubeKey: 'short' }).youtubeKey).toBe('')
+    expect(parseSiteConfig({ youtubeKey: 'has spaces in the middle of the key value' }).youtubeKey).toBe('')
+    expect(parseSiteConfig({ youtubeKey: 42 }).youtubeKey).toBe('')
+    expect(parseSiteConfig(null).youtubeKey).toBe('')
+    expect(parseSiteConfig('text').youtubeKey).toBe('')
   })
 })

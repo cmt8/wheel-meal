@@ -10,6 +10,7 @@ import karaSpin from './assets/kara_spin.svg'
 import sealUrl from './assets/seal.svg'
 import { applyFilter } from './core/filter'
 import { deliveryText, formatDistance, milesToMeters, openText } from './core/format'
+import { loadSiteConfig } from './core/config'
 import { LookupError, fetchNearby, geocodeZip, labelFor } from './core/osm'
 import { parseQuery } from './core/parser'
 import { HISTORY_LIMIT, RADIUS_CHOICES, WHEEL_SIZES, loadSettings, saveSettings } from './core/storage'
@@ -123,6 +124,17 @@ export default function App() {
   const [all, setAll] = useState<Place[]>([])
   const [load, setLoad] = useState<Load>('idle')
   const [reload, setReload] = useState(0)
+  const [loadDetails, setLoadDetails] = useState<string[]>([])
+  const [siteKey, setSiteKey] = useState('')
+  useEffect(() => {
+    let cancelled = false
+    void loadSiteConfig().then((config) => {
+      if (!cancelled) setSiteKey(config.youtubeKey)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [])
   const [vetoed, setVetoed] = useState<string[]>([])
   const [wheel, setWheel] = useState<Place[]>([])
   const [spinning, setSpinning] = useState(false)
@@ -167,8 +179,10 @@ export default function App() {
         setAll(places)
         setLoad('ok')
       })
-      .catch(() => {
-        if (!cancelled) setLoad('error')
+      .catch((e: unknown) => {
+        if (cancelled) return
+        setLoadDetails(e instanceof LookupError && e.details.length ? e.details : ['The lookup stopped before it reached a map server.'])
+        setLoad('error')
       })
     return () => {
       cancelled = true
@@ -286,7 +300,7 @@ export default function App() {
     status = 'Finding places near you…'
     pose = karaSleepy
   } else if (load === 'error') {
-    status = "Couldn't reach the map service. Check your connection and try again."
+    status = "Couldn't get places from the map servers."
     pose = karaPout
   } else if (empty) {
     status = vetoed.length && candidates.length === 0 && applyFilter(all, parsed.filter).length > 0
@@ -309,7 +323,7 @@ export default function App() {
   const canSpin = load === 'ok' && wheel.length > 0 && !spinning && !winner
 
   const reviewer = settings.wayneMode ? REVIEWERS.wayne : REVIEWERS.reviewbrah
-  const youtubeKey = settings.youtubeKey
+  const youtubeKey = settings.youtubeKey || siteKey
 
   // With a key, find the channel's video about the chosen place and play it in the section.
   useEffect(() => {
@@ -423,6 +437,18 @@ export default function App() {
           </div>
         </div>
       </footer>
+
+      {load === 'error' && !needsLocation && (
+        <div className="lookup-details">
+          <p>What each map server said:</p>
+          <ul>
+            {loadDetails.map((line) => (
+              <li key={line}>{line}</li>
+            ))}
+            {typeof navigator !== 'undefined' && navigator.onLine === false && <li>This device reports that it is offline.</li>}
+          </ul>
+        </div>
+      )}
       <section className="reviews" aria-label="Reviews">
         <div className="reviews-head">
           <img
@@ -600,7 +626,9 @@ export default function App() {
               />
             </div>
             <p className="fineprint">
-              With a YouTube Data API key, a review of the pick plays in the reviews section. The key stays in this browser and goes only to Google.
+              {siteKey
+                ? 'This site already has a key for the review player. A key typed here is used instead; it stays in this browser and goes only to Google.'
+                : 'With a YouTube Data API key, a review of the pick plays in the reviews section. The key stays in this browser and goes only to Google.'}
             </p>
           </div>
           {settings.history.length > 0 && (
