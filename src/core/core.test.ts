@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { parseSiteConfig } from './config'
-import { applyFilter } from './filter'
+import { applyFilter, filterNotes, servesCuisine } from './filter'
 import { formatDistance } from './format'
 import { isOpenAt } from './hours'
 import { buildOverpassQuery, LookupError, mapElements, OVERPASS_ENDPOINTS, pickKept, queryOverpass, slimElements, type OsmElement } from './osm'
-import { parseQuery } from './parser'
+import { nearbyWords, parseQuery } from './parser'
 import { boardFor, dealBoard, dropPath, PLINKO_SLOTS, slotLines, slotOfColumn } from './plinko'
 import { THEMES } from './types'
 import { karaSvg, OUTFITS, type OutfitId } from '../kara/kara'
 import { newestVideosUrl, REVIEWERS, reviewerLine, reviewSearchUrl } from './reviews'
 import { buildDetailsUrl, buildUploadsUrl, choosePlayable, durationSeconds, parseDetails, parseUploads, playerUrl, reviewsOf, reviewTerms, uploadsPlaylistId, watchChannel, type ChannelState, type ChannelVideo } from './youtube'
 import { containsTerm, normalize } from './text'
-import { WHEEL_MAX, wheelCount } from './storage'
+import { DEFAULT_SETTINGS, loadSettings, WHEEL_MAX, wheelCount } from './storage'
 import { indexAtPointer, pickWinner, QUICK_WEIGHT, sample, sampleWeighted, targetRotation, ticksCrossed } from './wheel'
 
 const ids = (q: string, drop: string[] = []) => parseQuery(q, drop).chips.map((c) => c.id)
@@ -620,5 +620,111 @@ describe('reading a channel', () => {
     watchChannel(made('UCtest-refused'), 'KEY', (s) => states.push(s), { fetchFn })
     await until(states, (s) => !!s.failed)
     expect(states[states.length - 1].failed).toBe('refused')
+  })
+})
+
+describe('cuisines', () => {
+  const WORLD: OsmElement[] = [
+    { type: 'node', id: 31, lat: 39.164, lon: -89.767, tags: { amenity: 'restaurant', name: 'Sample Trattoria', cuisine: 'italian;pizza' } },
+    { type: 'node', id: 32, lat: 39.165, lon: -89.767, tags: { amenity: 'restaurant', name: 'Golden Sample Wok', cuisine: 'chinese' } },
+    { type: 'node', id: 33, lat: 39.166, lon: -89.767, tags: { amenity: 'restaurant', name: 'Sample Ramen Bar', cuisine: 'ramen' } },
+    { type: 'node', id: 34, lat: 39.167, lon: -89.767, tags: { amenity: 'restaurant', name: 'Zorba Grotto', cuisine: 'georgian' } },
+    { type: 'node', id: 35, lat: 39.168, lon: -89.767, tags: { amenity: 'restaurant', name: 'Thai Sample Kitchen' } },
+    { type: 'node', id: 36, lat: 39.169, lon: -89.767, tags: { amenity: 'fast_food', name: 'Panda Express', brand: 'Panda Express' } },
+    { type: 'node', id: 37, lat: 39.17, lon: -89.767, tags: { amenity: 'restaurant', name: 'Sample Cantina', cuisine: 'Mexican, Steak_House' } },
+    { type: 'node', id: 38, lat: 39.171, lon: -89.767, tags: { amenity: 'fast_food', name: 'Plain Burgers', cuisine: 'burger' } },
+  ]
+  const places = mapElements(WORLD, ORIGIN, new Date('2026-12-13T12:00'))
+  const nearby = nearbyWords(places)
+  const names = (q: string) => applyFilter(places, parseQuery(q, [], nearby).filter).map((p) => p.name)
+
+  it('keeps the map\'s own cuisine words on each place', () => {
+    const by = (name: string) => places.find((p) => p.name === name)!.cuisines
+    expect(by('Sample Trattoria')).toEqual(['italian', 'pizza'])
+    expect(by('Sample Cantina')).toEqual(['mexican', 'steak house'])
+    expect(by('Thai Sample Kitchen')).toEqual([])
+    // A chain with no cuisine word on the map gets the one it is known for.
+    expect(by('Panda Express')).toEqual(['chinese'])
+  })
+  it('reads a cuisine by name, whether or not one is nearby', () => {
+    const p = parseQuery('No Italian')
+    expect(p.filter.excludeCuisines).toEqual(['italian'])
+    expect(p.chips.map((c) => c.label)).toEqual(['No Italian'])
+    expect(p.unmatched).toEqual([])
+    const q = parseQuery('No Chinese or Mexican or Ethiopian')
+    expect(q.chips.map((c) => c.id)).toEqual(['exclude_category:mexican', 'exclude_cuisine:chinese', 'exclude_cuisine:ethiopian'])
+    expect(q.chips.map((c) => c.label)).toEqual(['No Mexican', 'No Chinese', 'No Ethiopian'])
+    expect(q.unmatched).toEqual([])
+    expect(ids('ethiopian or thai, no szechuan')).toEqual(['include_cuisine:ethiopian', 'include_cuisine:thai', 'exclude_cuisine:chinese'])
+    expect(ids('middle eastern')).toEqual(['include_cuisine:middle eastern'])
+    expect(parseQuery('thai, not thai').filter.includeCuisines).toEqual([])
+    expect(ids('thai, no italian', ['exclude_cuisine:italian'])).toEqual(['include_cuisine:thai'])
+  })
+  it('learns cuisines and place names from the places that are loaded', () => {
+    expect(parseQuery('georgian').unmatched).toEqual(['georgian'])
+    expect(parseQuery('georgian', [], nearby).chips.map((c) => c.label)).toEqual(['Georgian'])
+    expect(parseQuery('no zorba grotto', [], nearby).chips.map((c) => c.label)).toEqual(['Not Zorba Grotto'])
+    expect(parseQuery('golden sample', [], nearby).filter.includeTerms).toEqual(['golden sample'])
+    // A food word or a chain still means what it always meant.
+    expect(parseQuery('panda express', [], nearby).filter.includeTerms).toEqual(['panda express'])
+    expect(parseQuery('pizza', [], nearby).filter.includeCategories).toEqual(['pizza'])
+    // A name made only of food words stays the food type.
+    const plain = nearbyWords(mapElements([{ type: 'node', id: 40, lat: 39.164, lon: -89.767, tags: { amenity: 'restaurant', name: 'Mexican Food Sample Stop' } }], ORIGIN, new Date('2026-12-13T12:00')))
+    expect(parseQuery('no mexican food', [], plain).chips.map((c) => c.id)).toEqual(['exclude_category:mexican'])
+    expect(parseQuery('no mexican food sample', [], plain).chips.map((c) => c.label)).toEqual(['Not Mexican Food Sample'])
+    // One loose word of a name is not enough to become a filter.
+    expect(parseQuery('grotto', [], nearby).unmatched).toEqual(['grotto'])
+  })
+  it('filters by cuisine words, narrower words and names', () => {
+    expect(names('italian')).toEqual(['Sample Trattoria'])
+    expect(names('chinese')).toEqual(['Golden Sample Wok', 'Panda Express'])
+    expect(names('japanese')).toEqual(['Sample Ramen Bar'])
+    expect(names('thai')).toEqual(['Thai Sample Kitchen'])
+    expect(names('georgian or steak')).toEqual(['Zorba Grotto', 'Sample Cantina'])
+    expect(names('italian or burgers')).toEqual(['Sample Trattoria', 'Plain Burgers'])
+    expect(names('no chinese, no italian')).toEqual(['Sample Ramen Bar', 'Zorba Grotto', 'Thai Sample Kitchen', 'Sample Cantina', 'Plain Burgers'])
+    // The broad group still covers every cuisine in it.
+    expect(names('no asian')).toEqual(['Sample Trattoria', 'Zorba Grotto', 'Thai Sample Kitchen', 'Sample Cantina', 'Plain Burgers'])
+    expect(names('ethiopian')).toEqual([])
+    expect(servesCuisine(places[0], 'italian')).toBe(true)
+    expect(servesCuisine(places[0], 'chinese')).toBe(false)
+  })
+  it('says plainly what did nothing', () => {
+    expect(filterNotes(parseQuery('no ethiopian', [], nearby), places, 3)).toEqual(['The map has no Ethiopian places within 3 mi.'])
+    expect(filterNotes(parseQuery('ethiopian or peruvian', [], nearby), places, 5)).toEqual(['The map has no Ethiopian or Peruvian places within 5 mi.'])
+    expect(filterNotes(parseQuery('no italian', [], nearby), places, 3)).toEqual([])
+    // Before places are loaded nothing is said about what the map has.
+    expect(filterNotes(parseQuery('no ethiopian'), [], null)).toEqual([])
+    expect(filterNotes(parseQuery('zorblax'), places, 3)).toEqual(["Skipped \u201czorblax\u201d. It isn't a food, a cuisine, a chain or a place nearby."])
+    expect(filterNotes(parseQuery('zorblax, quux'), places, 3)).toEqual(["Skipped \u201czorblax\u201d and \u201cquux\u201d. They aren't foods, cuisines, chains or places nearby."])
+  })
+})
+
+describe('saved settings', () => {
+  const withSaved = (saved: object | null) => {
+    const store = new Map<string, string>()
+    if (saved) store.set('wheel-meal:settings:v1', JSON.stringify(saved))
+    const before = (globalThis as { localStorage?: unknown }).localStorage
+    ;(globalThis as { localStorage?: unknown }).localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) }
+    try {
+      return loadSettings()
+    } finally {
+      ;(globalThis as { localStorage?: unknown }).localStorage = before
+    }
+  }
+  it('starts on Drive-In with the reviewer shown', () => {
+    expect(DEFAULT_SETTINGS.theme).toBe('drivein')
+    expect(withSaved(null).theme).toBe('drivein')
+    expect(withSaved(null).reviewerShown).toBe(true)
+  })
+  it('moves a Classic that was only the old default to Drive-In, and keeps a chosen theme', () => {
+    expect(withSaved({ theme: 'classic' }).theme).toBe('drivein')
+    expect(withSaved({ theme: 'pastel' }).theme).toBe('pastel')
+    expect(withSaved({ theme: 'pastel' }).themePicked).toBe(true)
+    expect(withSaved({ theme: 'classic', themePicked: true }).theme).toBe('classic')
+    expect(withSaved({ theme: 'drivein', themePicked: false }).theme).toBe('drivein')
+    expect(withSaved({ theme: 'zen' }).theme).toBe('minimal')
+    expect(withSaved({ theme: 'no such theme' }).theme).toBe('drivein')
+    expect(withSaved({ reviewerShown: false }).reviewerShown).toBe(false)
   })
 })

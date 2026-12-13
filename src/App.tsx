@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import chibiReviewbrah from './assets/chibi_reviewbrah.svg'
 import chibiWayne from './assets/chibi_wayne.svg'
-import { applyFilter } from './core/filter'
+import { applyFilter, filterNotes } from './core/filter'
 import { formatDistance, milesToMeters, openText } from './core/format'
 import { loadSiteConfig } from './core/config'
 import { LookupError, fetchNearby, geocodeZip, labelFor } from './core/osm'
-import { parseQuery } from './core/parser'
+import { nearbyWords, parseQuery } from './core/parser'
 import { HISTORY_LIMIT, RADIUS_CHOICES, WHEEL_MAX, loadSettings, saveSettings, wheelCount } from './core/storage'
 import { newestVideosUrl, REVIEWERS, reviewerLine, reviewSearchUrl } from './core/reviews'
 import { pickReview, playerUrl, reviewsOf, watchChannel, type ChannelState, type ReviewLookup, type ReviewVideo } from './core/youtube'
@@ -170,6 +170,7 @@ export default function App() {
   const [locating, setLocating] = useState(false)
   const [issue, setIssue] = useState<LocationIssue | null>(null)
   const [zip, setZip] = useState('')
+  const fxRef = useRef<HTMLDivElement>(null)
   const wheelRef = useRef<WheelHandle>(null)
   const spinAfterDeal = useRef(false)
   const lastBuzz = useRef(0)
@@ -219,7 +220,9 @@ export default function App() {
     }
   }, [hereLat, hereLon, radiusMiles, reload])
 
-  const parsed = useMemo(() => parseQuery(settings.query, drop), [settings.query, drop])
+  // The loaded places teach the filter their cuisines and names, so anything the map has nearby can be named.
+  const nearby = useMemo(() => nearbyWords(all), [all])
+  const parsed = useMemo(() => parseQuery(settings.query, drop, nearby), [settings.query, drop, nearby])
   const candidates = useMemo(
     () => applyFilter(all, parsed.filter).filter((p) => !vetoed.includes(p.id)),
     [all, parsed, vetoed],
@@ -347,6 +350,7 @@ export default function App() {
 
   const needsLocation = !location
   const filtered = !isEmpty(parsed)
+  const notes = filterNotes(parsed, all, load === 'ok' ? radiusMiles : null)
   const total = all.length
   const empty = load === 'ok' && wheel.length === 0
 
@@ -380,10 +384,31 @@ export default function App() {
         ? `Each drop puts ${PLINKO_SLOTS} of ${shown} places on the board.`
         : candidates.length > shown
           ? `${shown} of ${candidates.length} places are on the ${plinko ? 'board' : 'wheel'}.`
-          : `${shown} ${shown === 1 ? 'place' : 'places'} within ${radiusMiles} mi${filtered ? ' match your filter' : ''}.`
+          : `${shown} ${shown === 1 ? 'place' : 'places'} within ${radiusMiles} mi${filtered ? (shown === 1 ? ' matches your filter' : ' match your filter') : ''}.`
   }
 
   const showPick = winner !== null && !spinning
+
+  // The burst behind the pick is drawn whole where the window has room for it: its width is held to
+  // twice the distance from the wheel's centre to the nearer side of the window. On a narrow phone
+  // the wheel nearly fills the width, so there the lines run off both sides instead.
+  useLayoutEffect(() => {
+    const fx = fxRef.current
+    if (!showPick || !fx) return
+    const fit = () => {
+      const stage = fx.parentElement?.getBoundingClientRect()
+      const wheelBox = fx.parentElement?.querySelector('.wheel-wrap')?.getBoundingClientRect()
+      if (!stage || !wheelBox) return
+      const centre = stage.left + stage.width / 2
+      const room = Math.min(centre, document.documentElement.clientWidth - centre)
+      const wheelRadius = Math.max(wheelBox.width, wheelBox.height) / 2
+      if (room >= wheelRadius * 1.3) fx.style.setProperty('--fx-fit', `${Math.floor(room * 2)}px`)
+      else fx.style.removeProperty('--fx-fit')
+    }
+    fit()
+    window.addEventListener('resize', fit)
+    return () => window.removeEventListener('resize', fit)
+  }, [showPick, picker])
   const canSpin = load === 'ok' && wheel.length > 0 && !spinning
 
   const reviewer = settings.wayneMode ? REVIEWERS.wayne : REVIEWERS.reviewbrah
@@ -394,13 +419,13 @@ export default function App() {
   // usually ready by the time the panel opens. A read list is kept for a week.
   const placesReady = load === 'ok'
   useEffect(() => {
-    if (!youtubeKey || !(reviewsOpen || placesReady)) {
+    if (!youtubeKey || !(reviewsOpen || (placesReady && settings.reviewerShown))) {
       setChannel(null)
       return
     }
     const of = reviewer.channelId
     return watchChannel(reviewer, youtubeKey, (state) => setChannel({ ...state, of }))
-  }, [reviewer, youtubeKey, reviewsOpen, placesReady, reviewRetry])
+  }, [reviewer, youtubeKey, reviewsOpen, placesReady, settings.reviewerShown, reviewRetry])
 
   // Titles count only for the channel they were read from. Right after Wayne mode is switched,
   // the other channel's titles are still here for a moment and must not be matched.
@@ -524,7 +549,7 @@ export default function App() {
           </button>
         )}
       </div>
-      {(parsed.chips.length > 0 || parsed.unmatched.length > 0) && (
+      {parsed.chips.length > 0 && (
         <div className="chips">
           {parsed.chips.map((chip) => (
             <button key={chip.id} className={`chip chip-${chip.kind}`} onClick={() => setDrop((d) => [...d, chip.id])} disabled={spinning} aria-label={`Remove ${chip.label}`}>
@@ -532,7 +557,13 @@ export default function App() {
               {Icon.close}
             </button>
           ))}
-          {parsed.unmatched.length > 0 && <span className="unmatched">Not understood: {parsed.unmatched.join(', ')}</span>}
+        </div>
+      )}
+      {notes.length > 0 && (
+        <div className="filter-notes" role="status">
+          {notes.map((note) => (
+            <p key={note}>{note}</p>
+          ))}
         </div>
       )}
       <div className="picker-switch" role="radiogroup" aria-label="Way to pick">
@@ -546,7 +577,7 @@ export default function App() {
 
       <main className={'stage' + (plinko ? ' is-plinko' : '')}>
         {winner && !spinning && (
-          <div className="stage-fx" aria-hidden="true">
+          <div className="stage-fx" ref={fxRef} aria-hidden="true">
             {family === 'anime' ? (
               <>
                 <span className="fx-rays" />
@@ -578,7 +609,7 @@ export default function App() {
         <img className="kara" src={karaUrl(pose, themeInfo(theme).outfit)} alt="Kara, the hostess" />
         <div className="dock-main">
           {/* The reviewer stands whole at the corner of the status, and speaks from there after a spin. */}
-          <div className={'reviewer' + (plinko ? ' by-board' : '')}>
+          {settings.reviewerShown && <div className={'reviewer' + (plinko ? ' by-board' : '')}>
             <button
               className={'reviews-tab' + (reviewsOpen ? ' open' : '') + (talking ? ' talking' : '')}
               data-opens-reviews
@@ -595,7 +626,7 @@ export default function App() {
                 {reviewerLine(reviewer, say.place, say.turn)}
               </button>
             )}
-          </div>
+          </div>}
           <div className={'status' + (showPick ? ' pick' : '')} aria-live="polite">
             {family === 'anime' && <span className="status-name" aria-hidden="true">Kara</span>}
             {showPick ? (
@@ -662,7 +693,7 @@ export default function App() {
         </div>
       )}
       {/* On a wide window in the Minimal theme the reviewer's line sits under the pick instead of in a bubble. */}
-      {talking && say && (
+      {settings.reviewerShown && talking && say && (
         <button key={say.turn} className="reviewer-caption" data-opens-reviews onClick={() => setReviewsOpen(true)}>
           <span className="reviewer-say-name">{reviewer.name}</span>
           {reviewerLine(reviewer, say.place, say.turn)}
@@ -818,7 +849,7 @@ export default function App() {
             <div className="field-label">Theme</div>
             <div className="theme-grid" role="radiogroup" aria-label="Theme">
               {THEMES.map((t) => (
-                <button key={t.id} role="radio" aria-checked={theme === t.id} className={'theme-card' + (theme === t.id ? ' on' : '')} onClick={() => update({ theme: t.id })}>
+                <button key={t.id} role="radio" aria-checked={theme === t.id} className={'theme-card' + (theme === t.id ? ' on' : '')} onClick={() => update({ theme: t.id, themePicked: true })}>
                   <span className="theme-swatch" aria-hidden="true">
                     {t.swatch.map((c) => (
                       <i key={c} style={{ background: c }} />
@@ -854,6 +885,7 @@ export default function App() {
           <Segmented label="Search radius" value={radiusMiles} options={RADIUS_CHOICES} text={(v) => `${v} mi`} onChange={(v) => update({ radiusMiles: v })} />
           <Toggle label="Sound" value={settings.sound} onChange={(v) => update({ sound: v })} />
           <Toggle label="Vibration" value={settings.haptics} onChange={(v) => update({ haptics: v })} />
+          <Toggle label="Reviewer chibi" value={settings.reviewerShown} onChange={(v) => update({ reviewerShown: v })} />
           {settings.history.length > 0 && (
             <div className="field">
               <div className="field-label">Recent picks</div>

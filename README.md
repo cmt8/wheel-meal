@@ -11,7 +11,14 @@ run in the browser.
   that OpenStreetMap has within the radius. A place that is not on that map cannot appear.
 - Every one of those places can go on the wheel, restaurants and fast food alike. The page does
   not link to or ask about any delivery app.
-- Settings has the theme picker. Classic is the default: a 90s cel-anime title card. Pastel is
+- The filter reads food types (burgers, tacos), chains (Taco Bell), cuisines (Italian,
+  Ethiopian, Chinese), distance, "open now" and "delivers", with "no" or "anything but" to leave
+  things out. A cuisine is matched against the map's own `cuisine` tags and the place's name, so
+  Japanese also takes in ramen and sushi places. About sixty cuisines are known by name
+  (`WORLD_CUISINES` in `src/core/foodbook.ts`); any other cuisine tag and any place name in the
+  loaded area is learned from the map. A known cuisine with no place nearby, and a word that
+  matches nothing, each get a plain line under the filter.
+- Settings has the theme picker. Drive-In is the default. Classic is a 90s cel-anime title card. Pastel is
   the same drawing in soft colours with a thin line. Midnight is dark, with chrome type and a
   neon underglow, after late-90s street racing. City Pop is a coral sunset over a teal sea.
   Drive-In is a cherry and mint diner under a striped awning. Minimal is quiet: one typeface,
@@ -42,7 +49,11 @@ run in the browser.
   beside it, and Settings opens as a dialog in the middle of the window.
 - Reviews live in a panel at the right edge. The reviewer's chibi stands whole on the far
   corner of Kara's box, across from her name, and opens the panel; in Minimal it stands at the
-  end of the status line. Wayne mode is a switch inside the panel.
+  end of the status line. Wayne mode is a switch inside the panel. Settings can hide the chibi;
+  the review link under a pick stays.
+- The burst behind a pick is never cut by a box of the layout. It fades out by its own mask, the
+  page itself clips anything past its edges, and where the window has room it is sized so the
+  whole ring fits.
 
 ## Open it
 

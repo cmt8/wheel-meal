@@ -21,6 +21,8 @@ export interface Place {
   brand?: string
   category: string
   categories: string[]
+  /** The map's own cuisine words for the place, lower case with spaces, e.g. ['italian', 'steak house']. */
+  cuisines: string[]
   categoryLabel: string
   emoji: string
   lat: number
@@ -43,6 +45,9 @@ export interface PlaceFilter {
   excludeCategories: string[]
   includeTerms: string[]
   excludeTerms: string[]
+  /** Cuisine words such as 'italian' or 'ethiopian', matched against what the map says about each place. */
+  includeCuisines: string[]
+  excludeCuisines: string[]
   maxDistanceM: number | null
   openNow: boolean
   deliveryOnly: boolean
@@ -60,7 +65,16 @@ export interface Chip {
 export interface ParsedQuery {
   filter: PlaceFilter
   chips: Chip[]
+  /** Words the filter could not use. */
   unmatched: string[]
+}
+
+/** Words the filter learns from the places that are loaded: their cuisines and their names. */
+export interface NearbyWords {
+  /** Cuisine word to its chip label. */
+  cuisines: ReadonlyMap<string, string>
+  /** Normalised place name to the name as written. */
+  names: ReadonlyMap<string, string>
 }
 
 /** A theme is a set of colours and shapes on one of two page designs. */
@@ -91,6 +105,8 @@ export interface HistoryEntry {
 
 export interface Settings {
   theme: ThemeId
+  /** True once the theme was chosen in Settings, so a later change of the default leaves it alone. */
+  themePicked: boolean
   /** Which picker is on the screen. */
   picker: PickerId
   sound: boolean
@@ -103,4 +119,6 @@ export interface Settings {
   history: HistoryEntry[]
   /** Reviews section shows Wayne Dang's channel in place of Reviewbrah's. */
   wayneMode: boolean
+  /** The reviewer's drawing stands by the status and speaks after a pick. Off hides it. */
+  reviewerShown: boolean
 }

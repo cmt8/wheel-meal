@@ -61,6 +61,33 @@ async function reviewerWhole(pg, where, errors) {
   else if (found && found !== 'moving') errors.push(where + ': the reviewer ' + found)
 }
 
+// The burst behind a pick: no box of the layout may cut it, it sits on the wheel's centre, and where
+// the window has room for the whole ring it stays inside the window.
+async function burstWhole(pg, where, errors) {
+  const found = await pg.evaluate(() => {
+    const rays = document.querySelector('.fx-rays')
+    if (!rays) return null
+    const fx = rays.parentElement
+    const box = rays.getBoundingClientRect()
+    const wheel = document.querySelector('.wheel-wrap').getBoundingClientRect()
+    const cx = box.left + box.width / 2
+    const radius = rays.offsetWidth / 2
+    const wheelRadius = Math.max(wheel.width, wheel.height) / 2
+    const room = Math.min(cx, window.innerWidth - cx)
+    const problems = []
+    for (let el = fx; el && el.id !== 'root'; el = el.parentElement) {
+      const o = getComputedStyle(el)
+      if (o.overflowX !== 'visible' || o.overflowY !== 'visible') problems.push('is cut by ' + (el.className || el.tagName))
+    }
+    if (Math.abs(cx - (wheel.left + wheel.width / 2)) > 2) problems.push('is off the wheel\'s centre')
+    if (room >= wheelRadius * 1.3 && radius > room + 1) problems.push('runs ' + Math.round(radius - room) + 'px past the side of the window')
+    if (radius < wheelRadius * 1.15) problems.push('is hidden behind the wheel')
+    return problems.join('; ')
+  })
+  if (found) errors.push(where + ': the burst ' + found)
+  return found
+}
+
 const browser = await pw.launch({ executablePath: await chromium.executablePath(), args: chromium.args, headless: true })
 const errors = []
 try {
@@ -86,6 +113,7 @@ try {
   await page.evaluate(() => document.fonts.ready)
   await page.waitForTimeout(500)
   await shot('01-anime-location')
+  if ((await page.evaluate(() => document.documentElement.dataset.skin)) !== 'drivein') errors.push('a first visit should open in the Drive-In theme')
   await page.getByLabel('Zip code').fill('62056')
   await page.getByRole('button', { name: 'Search' }).click()
   await page.getByRole('button', { name: 'Spin', exact: true }).waitFor()
@@ -94,6 +122,22 @@ try {
   await page.getByLabel('Filter in plain words').fill('chicken or tacos, no taco bell, within 2 miles')
   await page.waitForTimeout(900)
   await shot('03-anime-filter')
+  // Cuisines: one the map has nearby, one food type, and one the map has no place for.
+  const chipText = async () => (await page.locator('.chips .chip').allInnerTexts()).map((t) => t.trim()).join(' | ')
+  const noteText = async () => (await page.locator('.filter-notes p').allInnerTexts()).join(' | ')
+  await page.getByLabel('Filter in plain words').fill('No Chinese or Mexican or Ethiopian')
+  await page.waitForTimeout(900)
+  if ((await chipText()) !== 'No Mexican | No Chinese | No Ethiopian') errors.push('cuisine chips are wrong: ' + (await chipText()))
+  if ((await noteText()) !== 'The map has no Ethiopian places within 3 mi.') errors.push('the note for a cuisine with no place nearby is wrong: ' + (await noteText()))
+  if (!(await page.getByText('10 of 19 places are on the wheel.').count())) errors.push('No Chinese or Mexican should leave 19 of 23 places')
+  await shot('03b-anime-filter-cuisines')
+  await page.getByLabel('Filter in plain words').fill('japanese or american, zorblax')
+  await page.waitForTimeout(900)
+  if ((await chipText()) !== 'Japanese | American') errors.push('cuisine chips are wrong: ' + (await chipText()))
+  if (!(await noteText()).startsWith('Skipped “zorblax”.')) errors.push('an unknown word should be named as skipped: ' + (await noteText()))
+  if (!(await page.getByText('2 places within 3 mi match your filter.').count())) errors.push('Japanese or American should leave 2 places')
+  if (await page.getByText('Not understood').count()) errors.push('the old "Not understood" wording is still shown')
+  await shot('03c-anime-filter-skipped')
   await page.getByLabel('Clear filter').click()
   await page.waitForTimeout(700)
   await page.getByRole('button', { name: 'Spin', exact: true }).click()
@@ -166,6 +210,23 @@ try {
   if (await page.getByText('YouTube key').count()) errors.push('Settings still has a YouTube key box')
   if ((await page.getByRole('radiogroup', { name: 'Theme' }).count()) !== 1) errors.push('Settings has no theme picker')
   if ((await page.getByRole('radio').filter({ has: page.locator('.theme-name') }).count()) !== 6) errors.push('the theme picker should offer six themes')
+  // The reviewer's drawing can be turned off, and comes back.
+  const chibiSwitch = page.getByRole('switch', { name: 'Reviewer chibi' })
+  if ((await chibiSwitch.count()) !== 1) errors.push('Settings has no switch for the reviewer chibi')
+  else {
+    await chibiSwitch.click()
+    await page.waitForTimeout(300)
+    if (await page.locator('.reviewer, .reviews-tab, .reviewer-say, .reviewer-caption').count()) errors.push('the reviewer is still on the page after being turned off')
+    await page.getByRole('button', { name: 'Close' }).click()
+    await page.waitForTimeout(400)
+    await page.screenshot({ path: path.join(outDir, '09b-anime-no-reviewer.png') })
+    if (!(await page.locator('.result-links button').count())) errors.push('the review link under a pick should stay when the chibi is off')
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.waitForTimeout(400)
+    await chibiSwitch.click()
+    await page.waitForTimeout(300)
+    if ((await page.locator('.reviews-tab').count()) !== 1) errors.push('the reviewer did not come back when turned on')
+  }
   await page.getByLabel('Places on the wheel').fill('17')
   await page.waitForTimeout(300)
   await shot('09-anime-settings')
@@ -196,6 +257,7 @@ try {
     await page.getByText('The wheel picked').waitFor({ timeout: 20000 })
     await page.waitForTimeout(1400)
     await shot('13-' + id + '-pick')
+    await burstWhole(page, name + ' on a phone', errors)
     const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     if (over > 0) errors.push(name + ' on a phone scrolls sideways by ' + over + 'px')
     // Kara is in every theme, in that theme's outfit, and her picture loads.
@@ -290,7 +352,7 @@ try {
   page2.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
   await page2.goto(pathToFileURL(path.resolve(src)).href)
   await page2.getByText('180 places within 3 mi.').waitFor({ timeout: 10000 })
-  if ((await page2.evaluate(() => document.documentElement.dataset.skin)) !== 'classic') errors.push('a saved Anime mode should open as the Classic theme')
+  if ((await page2.evaluate(() => document.documentElement.dataset.skin)) !== 'drivein') errors.push('a saved Anime mode should open as the default theme, Drive-In')
   await page2.evaluate(() => document.fonts.ready)
   await page2.waitForTimeout(500)
   await page2.screenshot({ path: path.join(outDir, '15-anime-180-places.png') })
@@ -347,6 +409,7 @@ try {
     const wide = async (what) => {
       const over = await page3.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
       if (over > 0) errors.push(tag + ' ' + what + ': the page scrolls sideways by ' + over + 'px')
+      await burstWhole(page3, tag + ' ' + what, errors)
     }
     await page3.goto(pathToFileURL(path.resolve(src)).href)
     await page3.getByRole('button', { name: 'Spin', exact: true }).waitFor()
@@ -412,6 +475,43 @@ try {
     const tallP = await page3.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)
     if (tallP > 0) errors.push(tag + ' plinko pick: the page is ' + tallP + 'px taller than the window')
     await ctx3.close()
+  }
+
+  // Widths between a phone and the wide layout, and the widest window in a theme with the burst.
+  for (const [w, h] of [[430, 932], [500, 900], [700, 1000], [1920, 1080]]) {
+    const ctx4 = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1 })
+    await ctx4.route(/^https?:\/\//, (route) => {
+      const url = route.request().url()
+      if (url.includes('/interpreter')) return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ elements }) })
+      return route.abort()
+    })
+    await ctx4.addInitScript(() => {
+      localStorage.setItem('wheel-meal:settings:v1', JSON.stringify({ wheelSize: 12, sound: false, location: { lat: 39.1638, lon: -89.7674, label: 'Litchfield, IL 62056' } }))
+    })
+    const page4 = await ctx4.newPage()
+    page4.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
+    await page4.goto(pathToFileURL(path.resolve(src)).href)
+    await page4.getByRole('button', { name: 'Spin', exact: true }).waitFor()
+    await page4.evaluate(() => document.fonts.ready)
+    for (const name of ['Drive-In', 'Classic']) {
+      if (name !== 'Drive-In') {
+        await page4.getByRole('button', { name: 'Settings' }).click()
+        await page4.getByRole('radio', { name: new RegExp('^' + name) }).click()
+        await page4.getByRole('button', { name: 'Close' }).click()
+        await page4.waitForTimeout(500)
+      }
+      const before = await page4.evaluate(() => document.documentElement.scrollHeight)
+      await page4.getByRole('button', { name: /^Spin( Again)?$/ }).click()
+      await page4.getByText('The wheel picked').waitFor({ timeout: 20000 })
+      await page4.waitForTimeout(1800)
+      await page4.screenshot({ path: path.join(outDir, '23-burst-' + w + '-' + name.toLowerCase() + '.png') })
+      const tag4 = name + ' at ' + w + ' wide'
+      if ((await burstWhole(page4, tag4, errors)) === null) errors.push(tag4 + ': no burst behind the pick')
+      const size = await page4.evaluate(() => ({ over: document.documentElement.scrollWidth - window.innerWidth, tall: document.documentElement.scrollHeight }))
+      if (size.over > 0) errors.push(tag4 + ': the page scrolls sideways by ' + size.over + 'px')
+      if (size.tall > Math.max(before, h) + 160) errors.push(tag4 + ': the burst made the page ' + (size.tall - before) + 'px longer')
+    }
+    await ctx4.close()
   }
 } finally {
   await browser.close()

@@ -1,6 +1,6 @@
 // Finds places to eat near a point from OpenStreetMap, straight from the browser. No server, no key.
 
-import { CUISINES, categoryById } from './foodbook'
+import { BRAND_CUISINES, CUISINES, categoryById } from './foodbook'
 import { isOpenAt } from './hours'
 import { brandFor, normalize } from './text'
 import type { Delivery, GeoPoint, Place } from './types'
@@ -85,6 +85,18 @@ function categoriesFor(tags: Record<string, string>): string[] {
   return ['other']
 }
 
+/** The map's cuisine words for a place, lower case with spaces, plus what a known chain serves. */
+function cuisinesFor(tags: Record<string, string>): string[] {
+  const out: string[] = []
+  for (const raw of (tags.cuisine ?? '').split(/[;,]/)) {
+    const word = normalize(raw)
+    if (word && !out.includes(word)) out.push(word)
+  }
+  const brand = brandFor(tags.brand, tags.name)
+  for (const word of (brand && BRAND_CUISINES[brand.term]) || []) if (!out.includes(word)) out.push(word)
+  return out
+}
+
 function httpsUrl(raw: string | undefined): string | undefined {
   if (!raw) return undefined
   const url = raw.trim()
@@ -124,6 +136,7 @@ export function mapElements(elements: readonly OsmElement[], origin: { lat: numb
       brand: tags.brand,
       category: category.id,
       categories,
+      cuisines: cuisinesFor(tags),
       categoryLabel: category.label,
       emoji: category.emoji,
       lat,

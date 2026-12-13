@@ -15,7 +15,8 @@ export const RADIUS_CHOICES = [1, 2, 3, 5, 10]
 export const HISTORY_LIMIT = 10
 
 export const DEFAULT_SETTINGS: Settings = {
-  theme: 'classic',
+  theme: 'drivein',
+  themePicked: false,
   picker: 'wheel',
   sound: true,
   haptics: true,
@@ -25,6 +26,7 @@ export const DEFAULT_SETTINGS: Settings = {
   query: '',
   history: [],
   wayneMode: false,
+  reviewerShown: true,
 }
 
 /** Saved settings, or the defaults. Storage can be missing or blocked, so this never throws. */
@@ -35,10 +37,15 @@ export function loadSettings(): Settings {
     // An older version kept a YouTube key typed in Settings. It is dropped here and never used.
     const { youtubeKey: _dropped, ...saved } = JSON.parse(raw) as Partial<Settings> & { youtubeKey?: unknown }
     const merged = { ...DEFAULT_SETTINGS, ...saved }
+    // Earlier versions had two modes, saved as 'anime' and 'zen'.
+    const savedTheme = (merged.theme as string) === 'zen' ? 'minimal' : THEMES.some((t) => t.id === merged.theme) ? merged.theme : DEFAULT_SETTINGS.theme
+    // Classic used to be the default and was saved without anyone choosing it. Unless the theme was
+    // chosen in Settings since, a saved Classic follows the default, which is now Drive-In.
+    const themePicked = merged.themePicked === true || (saved.themePicked === undefined && savedTheme !== 'classic')
     return {
       ...merged,
-      // Earlier versions had two modes, saved as 'anime' and 'zen'.
-      theme: (merged.theme as string) === 'zen' ? 'minimal' : THEMES.some((t) => t.id === merged.theme) ? merged.theme : 'classic',
+      theme: themePicked ? savedTheme : DEFAULT_SETTINGS.theme,
+      themePicked,
       picker: merged.picker === 'plinko' ? 'plinko' : 'wheel',
       wheelSize:
         Number.isInteger(merged.wheelSize) && merged.wheelSize >= 0 && merged.wheelSize <= WHEEL_MAX
@@ -51,6 +58,7 @@ export function loadSettings(): Settings {
           : null,
       history: Array.isArray(merged.history) ? merged.history.slice(0, HISTORY_LIMIT) : [],
       wayneMode: merged.wayneMode === true,
+      reviewerShown: merged.reviewerShown !== false,
     }
   } catch {
     return DEFAULT_SETTINGS

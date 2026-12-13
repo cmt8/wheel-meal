@@ -259,8 +259,14 @@ ul {
   height: 10px;
   opacity: 0.7;
 }
-.unmatched {
-  font-size: 12.5px;
+.filter-notes {
+  display: grid;
+  gap: 2px;
+}
+.filter-notes p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.35;
   color: var(--soft);
 }
 .stage {
@@ -1154,21 +1160,26 @@ html[data-theme='zen'] .lookup-details {
 
 /* ---------- The pick, shown in place ---------- */
 
-/* The effect plays behind the wheel and the rest of the page. It takes no taps and no focus. */
+/* The effect plays behind the wheel and the rest of the page. It takes no taps and no focus.
+   It is never cut by a box of the layout: it fades out by its own mask, and only the page itself
+   clips it, so it cannot make the page wider or longer. */
+#root {
+  overflow: clip;
+}
 .stage-fx {
   position: absolute;
   inset: -70px -16px;
   z-index: -1;
   display: grid;
   place-items: center;
-  overflow: hidden;
   pointer-events: none;
 }
 .stage-fx > * {
   grid-area: 1 / 1;
 }
 .fx-rays {
-  width: min(150%, 78dvh, 650px);
+  /* --fx-fit is set by the app when the window has room to show the whole burst. */
+  width: min(150%, 78dvh, 650px, var(--fx-fit, 9999px));
   aspect-ratio: 1;
   border-radius: 50%;
   background: repeating-conic-gradient(var(--lemon) 0 9deg, transparent 9deg 18deg, var(--pink-soft) 18deg 27deg, transparent 27deg 36deg);
@@ -1799,14 +1810,9 @@ html[data-theme='anime'] .fx-spark:nth-child(3n + 1)::after {
   }
   .stage-fx {
     inset: -220px;
-    overflow: visible;
-  }
-  /* The effect spills past the wheel; it must not make the page taller than the window. */
-  .app {
-    overflow: clip;
   }
   .fx-rays {
-    width: min(132%, 112dvh, 980px);
+    width: min(132%, 112dvh, 980px, var(--fx-fit, 9999px));
   }
   .fx-sparks {
     width: min(calc(100% - 440px), 72dvh, 700px);
@@ -2272,8 +2278,8 @@ html[data-theme='zen'] .reviewer-say {
   /* On a wide window Kara stands to the left, so the bubble sits over the reviewer's head. */
   .reviewer-say {
     right: -14px;
-    bottom: calc(100% - 12px);
-    max-width: 176px;
+    bottom: calc(100% - 15px);
+    max-width: 188px;
     padding: 5px 11px 6px;
   }
   /* Without a box there is no clear spot beside the figure, so the line goes under the pick. */

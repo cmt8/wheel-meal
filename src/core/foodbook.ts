@@ -27,10 +27,10 @@ export const CATEGORIES: Category[] = [
   { id: 'pizza', label: 'Pizza', emoji: '🍕', noLabel: 'No pizza', synonyms: ['pizza', 'pizzas', 'pizzeria', 'slice', 'pepperoni'] },
   { id: 'mexican', label: 'Mexican', emoji: '🌮', noLabel: 'No Mexican', synonyms: ['mexican', 'taco', 'tacos', 'burrito', 'burritos', 'quesadilla', 'quesadillas', 'nachos', 'tex mex', 'texmex'] },
   { id: 'sandwich', label: 'Sandwiches', emoji: '🥪', noLabel: 'No sandwiches', synonyms: ['sandwich', 'sandwiches', 'sub', 'subs', 'hoagie', 'hoagies', 'deli', 'wrap', 'wraps', 'bagel', 'bagels'] },
-  { id: 'asian', label: 'Asian', emoji: '🥡', noLabel: 'No Asian', synonyms: ['asian', 'chinese', 'thai', 'vietnamese', 'korean', 'japanese', 'noodles', 'noodle', 'ramen', 'pho', 'teriyaki', 'orange chicken', 'stir fry', 'dumplings', 'poke', 'rice bowl', 'hawaiian'] },
+  { id: 'asian', label: 'Asian', emoji: '🥡', noLabel: 'No Asian', synonyms: ['asian', 'noodles', 'noodle', 'ramen', 'pho', 'teriyaki', 'orange chicken', 'stir fry', 'dumplings', 'poke', 'rice bowl'] },
   { id: 'sushi', label: 'Sushi', emoji: '🍣', noLabel: 'No sushi', synonyms: ['sushi', 'sashimi', 'rolls'] },
   { id: 'indian', label: 'Indian', emoji: '🍛', noLabel: 'No Indian', synonyms: ['indian', 'curry', 'tikka', 'naan', 'biryani'] },
-  { id: 'mediterranean', label: 'Mediterranean', emoji: '🥙', noLabel: 'No Mediterranean', synonyms: ['mediterranean', 'greek', 'gyro', 'gyros', 'kebab', 'kebabs', 'falafel', 'shawarma', 'pita', 'hummus', 'middle eastern'] },
+  { id: 'mediterranean', label: 'Mediterranean', emoji: '🥙', noLabel: 'No Mediterranean', synonyms: ['mediterranean', 'gyro', 'gyros', 'kebab', 'kebabs', 'falafel', 'shawarma', 'pita', 'hummus'] },
   { id: 'bbq', label: 'Barbecue', emoji: '🍖', noLabel: 'No barbecue', synonyms: ['bbq', 'barbecue', 'barbeque', 'ribs', 'brisket', 'pulled pork'] },
   { id: 'seafood', label: 'Seafood', emoji: '🐟', noLabel: 'No seafood', synonyms: ['seafood', 'fish', 'fish and chips', 'shrimp', 'fish sandwich'] },
   { id: 'hotdog', label: 'Hot dogs', emoji: '🌭', noLabel: 'No hot dogs', synonyms: ['hot dog', 'hot dogs', 'hotdog', 'hotdogs', 'corn dog', 'corn dogs', 'sausage'] },
@@ -61,6 +61,104 @@ export const CUISINES: Record<string, string> = {
   coffee_shop: 'coffee', coffee: 'coffee', bubble_tea: 'coffee', tea: 'coffee',
   ice_cream: 'dessert', frozen_yogurt: 'dessert', dessert: 'dessert', cookie: 'dessert', cake: 'dessert',
   salad: 'healthy', juice: 'healthy', smoothie: 'healthy', vegan: 'healthy', vegetarian: 'healthy',
+}
+
+/**
+ * One cuisine the filter can name. The map tags most restaurants with a `cuisine` word, and a place
+ * counts as this cuisine when that word, or one of the `also` words, is on it or in its name.
+ */
+export interface Cuisine {
+  /** The word as people type it and as the map writes it, lower case with spaces. */
+  term: string
+  label: string
+  /** Narrower map words and dishes that count as this cuisine, e.g. 'ramen' for Japanese. */
+  also?: string[]
+  /** Other spellings people type. */
+  aliases?: string[]
+}
+
+const C = (term: string, label: string, also: string[] = [], aliases: string[] = []): Cuisine => ({ term, label, also, aliases })
+
+/**
+ * Cuisines the filter knows by name even when none is nearby, so it can say "none on the map"
+ * instead of skipping the word. Any other cuisine word on a nearby place is learned from the map.
+ */
+export const WORLD_CUISINES: Cuisine[] = [
+  C('american', 'American'),
+  C('italian', 'Italian', ['pasta', 'trattoria', 'sicilian', 'neapolitan']),
+  C('french', 'French', ['crepe', 'creperie', 'bistro']),
+  C('spanish', 'Spanish', ['tapas', 'paella']),
+  C('portuguese', 'Portuguese'),
+  C('german', 'German', ['bavarian']),
+  C('british', 'British', [], ['english']),
+  C('irish', 'Irish'),
+  C('polish', 'Polish', ['pierogi']),
+  C('russian', 'Russian'),
+  C('ukrainian', 'Ukrainian'),
+  C('hungarian', 'Hungarian'),
+  C('scandinavian', 'Scandinavian', ['swedish', 'danish', 'norwegian'], ['nordic']),
+  C('greek', 'Greek', ['gyro', 'souvlaki']),
+  C('turkish', 'Turkish', ['doner']),
+  C('lebanese', 'Lebanese'),
+  C('persian', 'Persian', ['iranian'], ['iranian']),
+  C('israeli', 'Israeli'),
+  C('middle eastern', 'Middle Eastern', ['lebanese', 'turkish', 'persian', 'syrian', 'arab', 'falafel', 'shawarma', 'kebab'], ['arabic', 'arab']),
+  C('moroccan', 'Moroccan'),
+  C('egyptian', 'Egyptian'),
+  C('ethiopian', 'Ethiopian'),
+  C('eritrean', 'Eritrean'),
+  C('somali', 'Somali'),
+  C('nigerian', 'Nigerian'),
+  C('african', 'African', ['ethiopian', 'eritrean', 'somali', 'nigerian', 'ghanaian', 'senegalese', 'moroccan', 'west african', 'east african']),
+  C('chinese', 'Chinese', ['cantonese', 'sichuan', 'hunan', 'dim sum', 'hot pot', 'hotpot', 'shanghainese'], ['szechuan', 'szechwan']),
+  C('taiwanese', 'Taiwanese'),
+  C('japanese', 'Japanese', ['sushi', 'ramen', 'udon', 'soba', 'teriyaki', 'tempura', 'yakitori', 'izakaya', 'donburi', 'tonkatsu']),
+  C('korean', 'Korean', ['bibimbap']),
+  C('thai', 'Thai'),
+  C('vietnamese', 'Vietnamese', ['pho', 'banh mi']),
+  C('filipino', 'Filipino', [], ['philippine']),
+  C('malaysian', 'Malaysian'),
+  C('indonesian', 'Indonesian'),
+  C('singaporean', 'Singaporean'),
+  C('cambodian', 'Cambodian'),
+  C('laotian', 'Laotian', ['lao'], ['lao']),
+  C('burmese', 'Burmese'),
+  C('mongolian', 'Mongolian'),
+  C('nepalese', 'Nepalese', ['nepali'], ['nepali']),
+  C('tibetan', 'Tibetan'),
+  C('pakistani', 'Pakistani'),
+  C('bangladeshi', 'Bangladeshi'),
+  C('sri lankan', 'Sri Lankan'),
+  C('afghan', 'Afghan', [], ['afghani']),
+  C('hawaiian', 'Hawaiian', ['poke']),
+  C('caribbean', 'Caribbean', ['jamaican', 'cuban', 'puerto rican', 'dominican', 'haitian', 'trinidadian']),
+  C('jamaican', 'Jamaican', ['jerk']),
+  C('cuban', 'Cuban'),
+  C('puerto rican', 'Puerto Rican'),
+  C('dominican', 'Dominican'),
+  C('latin american', 'Latin American', ['peruvian', 'colombian', 'venezuelan', 'argentinian', 'brazilian', 'salvadoran', 'ecuadorian', 'chilean', 'cuban'], ['latin']),
+  C('peruvian', 'Peruvian'),
+  C('colombian', 'Colombian'),
+  C('venezuelan', 'Venezuelan', ['arepa']),
+  C('argentinian', 'Argentinian', [], ['argentine']),
+  C('brazilian', 'Brazilian'),
+  C('salvadoran', 'Salvadoran', ['pupusa'], ['salvadorian']),
+  C('cajun', 'Cajun', ['creole'], ['creole']),
+  C('southern', 'Southern', ['soul food'], ['soul food']),
+  C('steak house', 'Steakhouse', ['steak', 'steakhouse'], ['steakhouse', 'steak', 'steaks']),
+]
+
+/** The cuisines a chain serves, for a place whose map entry has no cuisine word. Keyed by the chain's term. */
+export const BRAND_CUISINES: Record<string, string[]> = {
+  'panda express': ['chinese'],
+  'pei wei': ['chinese'],
+  'pick up stix': ['chinese'],
+  'teriyaki madness': ['japanese'],
+  yoshinoya: ['japanese'],
+  'l l hawaiian': ['hawaiian'],
+  jollibee: ['filipino'],
+  sbarro: ['italian'],
+  'halal guys': ['middle eastern'],
 }
 
 /** Loose words that stand for a few categories at once. */
@@ -210,6 +308,16 @@ export const BRANDS: Brand[] = [
   B('Smoothie King', 'smoothie king', 'healthy', true),
   B('Freshii', 'freshii', 'healthy', true),
 ]
+
+const WORLD_BY_TERM = new Map(WORLD_CUISINES.map((c) => [c.term, c]))
+
+/** The cuisine entry for a word, if it is one the app knows by name. */
+export const worldCuisine = (term: string): Cuisine | undefined => WORLD_BY_TERM.get(term)
+
+/** Chip text for a cuisine word: the known label, or the word with capitals. */
+export function cuisineLabel(term: string): string {
+  return WORLD_BY_TERM.get(term)?.label ?? term.replace(/(^| )([a-z])/g, (_m, sp: string, ch: string) => sp + ch.toUpperCase())
+}
 
 export const categoryById = (id: string): Category =>
   CATEGORIES.find((c) => c.id === id) ?? CATEGORIES[CATEGORIES.length - 1]
