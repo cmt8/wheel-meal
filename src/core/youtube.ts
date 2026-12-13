@@ -159,7 +159,7 @@ const distinctive = (word: string) => word.length >= 3 && !/^\d+$/.test(word) &&
  * An empty answer means no title can show that, so the place never gets a video.
  *
  * - A chain the app knows: the chain's own name ("taco bell", "domino").
- * - A place the map marks as part of a chain: that chain's name.
+ * - A place the map marks as part of a chain: that chain's name, or the place's own name.
  * - Any other place: its whole name, and only when the name is two or more words with at least one
  *   uncommon word in it. A one-word name is too easy to meet by chance in a title.
  */
@@ -171,8 +171,10 @@ export function reviewTerms(name: string, brandTag?: string): string[] {
     const chain = coreName(brandTag)
     if (chain.some(distinctive) && chain.join('').length >= 4) terms.push(chain.join(' '))
   }
+  // A place the map marks as a chain is named after the chain, so its own name counts even as one word.
   const own = coreName(name)
-  if (own.length >= 2 && own.some(distinctive)) terms.push(own.join(' '))
+  const longEnough = own.length >= 2 || (!!brandTag && own.join('').length >= 4)
+  if (longEnough && own.some(distinctive)) terms.push(own.join(' '))
   return [...new Set(terms)]
 }
 

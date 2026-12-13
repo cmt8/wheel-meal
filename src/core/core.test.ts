@@ -307,6 +307,11 @@ describe('wheel', () => {
     expect(reviewTerms('The Pie Slice')).toEqual([])
     expect(reviewTerms('Chili\'s Grill & Bar', "Chili's")).toEqual(['chilis'])
     expect(reviewTerms('Taco Bell #2')).toEqual(['taco bell'])
+    // The map's name for a chain can be longer than the name people use, so the place's own name counts too.
+    expect(reviewTerms('Sample Steaks', 'Sample Steaks Neighborhood Grill & Bar')).toEqual(['sample steaks neighborhood', 'sample steaks'])
+    expect(reviewTerms('Brewbarn', 'Brewbarn Roasting Company')).toEqual(['brewbarn roasting', 'brewbarn'])
+    expect(reviewTerms('Brewbarn')).toEqual([])
+    expect(reviewTerms('Tacos', 'Tacos')).toEqual([])
     expect(reviewTerms('Harbor Street Tacos Restaurant')).toEqual(['harbor street tacos'])
   })
   it('plays only a video that other sites may play, and a full-length one first', () => {
