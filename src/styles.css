@@ -492,17 +492,6 @@ ul {
 
 /* ---------- Anime mode ---------- */
 
-html[data-theme='anime'] .app::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  z-index: -1;
-  background-image: radial-gradient(circle, rgba(255, 126, 182, 0.34) 1.7px, transparent 2.1px);
-  background-size: 13px 13px;
-  -webkit-mask-image: linear-gradient(200deg, #000 0%, transparent 42%, transparent 62%, #000 100%);
-  mask-image: linear-gradient(200deg, #000 0%, transparent 42%, transparent 62%, #000 100%);
-  pointer-events: none;
-}
 html[data-theme='anime'] .wordmark {
   font-size: 27px;
   color: #fff;
@@ -1430,20 +1419,27 @@ html[data-theme='zen'] .reviews {
 /* ---------- Anime mode, old school: cel paint, a title-card logo, a dialogue box ---------- */
 
 /* A painted dusk sky with soft bubbles and four-point sparkles, the way a 90s title card sits. */
-html[data-theme='anime'] .app::before {
+/* The sky is a layer of its own behind the page. It is absolute, not fixed, so it scrolls with
+   the page and Safari on iOS does not mistake it for a bar. */
+html[data-theme='anime'] body::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  transform: translateZ(0);
   background-image:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='260'%3E%3Cg fill='%23fff6e0'%3E%3Cpath d='M38 30l3 10 10 3-10 3-3 10-3-10-10-3 10-3z' opacity='.9'/%3E%3Cpath d='M170 150l2 7 7 2-7 2-2 7-2-7-7-2 7-2z' opacity='.75'/%3E%3Cpath d='M110 226l1.5 5 5 1.5-5 1.5-1.5 5-1.5-5-5-1.5 5-1.5z' opacity='.6'/%3E%3C/g%3E%3Cg fill='none' stroke='%23fff6e0' stroke-width='1.5'%3E%3Ccircle cx='150' cy='52' r='17' opacity='.5'/%3E%3Ccircle cx='52' cy='168' r='26' opacity='.38'/%3E%3Ccircle cx='196' cy='226' r='9' opacity='.55'/%3E%3C/g%3E%3Cg fill='%23fff6e0'%3E%3Ccircle cx='150' cy='52' r='17' opacity='.13'/%3E%3Ccircle cx='52' cy='168' r='26' opacity='.1'/%3E%3C/g%3E%3C/svg%3E"),
     var(--page);
   /* A theme's page may be up to three layers; each fills the page. */
   background-size: 220px 260px, 100% 100%, 100% 100%, 100% 100%;
-  -webkit-mask-image: none;
-  mask-image: none;
 }
 /* Faint scanlines, as on a taped broadcast. They sit under the sheets and the reviews panel. */
 html[data-theme='anime'] body::after {
   content: '';
-  position: fixed;
+  position: absolute;
   inset: 0;
+  transform: translateZ(0);
   z-index: 5;
   pointer-events: none;
   background: repeating-linear-gradient(0deg, var(--scan) 0 1px, transparent 1px 3px);
@@ -1850,7 +1846,7 @@ html[data-theme='anime'] .fx-spark:nth-child(3n + 1)::after {
     gap: 0;
   }
   html[data-theme='anime'] .kara {
-    width: min(200px, 23dvh);
+    width: min(200px, 23dvh, calc(70dvh - 372px));
     align-self: center;
     margin: 0 0 -22px;
   }
@@ -2128,7 +2124,7 @@ html[data-skin='citypop'] {
   --wheel-text: #16305c;
 }
 /* On the dark page the soft bubbles read as grey discs, so Midnight keeps only the stars. */
-html[data-skin='midnight'] .app::before {
+html[data-skin='midnight'] body::before {
   background-image:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='260'%3E%3Cg fill='%23f1efff'%3E%3Cpath d='M38 30l3 10 10 3-10 3-3 10-3-10-10-3 10-3z' opacity='.8'/%3E%3Cpath d='M170 150l2 7 7 2-7 2-2 7-2-7-7-2 7-2z' opacity='.6'/%3E%3Cpath d='M110 226l1.5 5 5 1.5-5 1.5-1.5 5-1.5-5-5-1.5 5-1.5z' opacity='.45'/%3E%3Ccircle cx='150' cy='52' r='1.4' opacity='.7'/%3E%3Ccircle cx='52' cy='168' r='1.1' opacity='.55'/%3E%3Ccircle cx='196' cy='226' r='1.6' opacity='.5'/%3E%3Ccircle cx='96' cy='104' r='1' opacity='.5'/%3E%3C/g%3E%3C/svg%3E"),
     var(--page);
@@ -2144,30 +2140,45 @@ html[data-theme='anime'] .reviews-chibi {
   filter: var(--char);
 }
 
-/* ---------- The page background, made safe for browsers with a bar at the bottom ----------
-   WebKit can leave a fixed layer short of the bottom of the screen when its bar sits there.
-   So the page is also painted on the root, which always reaches the edge, and the fixed layers
-   are sized by the tallest the window can be. */
-html[data-theme='anime'] {
-  min-height: 100%;
-  background-color: var(--bg);
-  background-image: var(--page);
-  background-repeat: no-repeat;
-  background-size: 100% 100%;
+/* ---------- The page background, made safe for WebKit on a phone ----------
+   Safari on iOS 26 does not draw fixed layers under its bars, at the top or the bottom. It fills
+   those strips with the body's background colour, or with the colour of a fixed element that
+   touches that edge. So nothing in the page background is fixed: the sky is an absolute layer
+   that scrolls with the page, the body's colour is the colour the sky ends on, and two thin fixed
+   strips (iOS only) give Safari the colour of the top and of the bottom of the sky. */
+html {
+  overscroll-behavior: none;
 }
-html[data-theme='zen'] {
-  background-color: var(--bg);
+body {
+  position: relative;
+  min-height: 100dvh;
+  background-color: var(--edge-bottom, var(--bg));
 }
-html[data-theme='anime'] body {
-  background: transparent;
+.edge {
+  display: none;
 }
-@supports (height: 100lvh) {
-  html[data-theme='anime'] .app::before,
-  html[data-theme='anime'] body::after {
-    bottom: auto;
-    height: 100lvh;
+@supports (-webkit-touch-callout: none) {
+  .edge {
+    display: block;
+    position: fixed;
+    left: 0;
+    right: 0;
+    height: 8px;
+  }
+  .edge-top {
+    top: 0;
+    background-color: var(--edge-top, var(--bg));
+  }
+  .edge-bottom {
+    bottom: 0;
+    background-color: var(--edge-bottom, var(--bg));
   }
 }
+html[data-skin='classic'] { --edge-top: #8d97ee; }
+html[data-skin='pastel'] { --edge-top: #e6dcf7; }
+html[data-skin='midnight'] { --edge-top: #08080f; --edge-bottom: #3b143c; }
+html[data-skin='citypop'] { --edge-top: #f6a98c; }
+html[data-skin='drivein'] { --edge-top: #e0474c; }
 
 /* ---------- The reviewer pops out and says a line after a spin ---------- */
 
@@ -2237,5 +2248,322 @@ html[data-theme='zen'] .reviewer-say {
   .reviewer-say,
   .reviews-tab.talking img {
     animation: none;
+  }
+}
+
+/* ---------- The switch between the two pickers ---------- */
+
+.picker-switch {
+  display: flex;
+  align-self: center;
+  flex: none;
+  font-size: 13.5px;
+  line-height: 1;
+  overflow: hidden;
+}
+.picker-switch button {
+  padding: 6px 17px 7px;
+}
+.picker-switch button:disabled {
+  opacity: 0.6;
+}
+html[data-theme='anime'] .picker-switch {
+  background: var(--card);
+  border: var(--bw2) solid var(--line);
+  border-radius: 999px;
+  box-shadow: 2px 2px 0 var(--shade);
+  font-weight: 700;
+}
+html[data-theme='anime'] .picker-switch button + button {
+  border-left: var(--bw2) solid var(--line);
+}
+html[data-theme='anime'] .picker-switch .on {
+  background: var(--on-bg);
+  color: var(--on-text);
+}
+html[data-theme='zen'] .picker-switch {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  letter-spacing: 0.04em;
+}
+html[data-theme='zen'] .picker-switch .on {
+  background: var(--ink);
+  color: var(--bg);
+}
+@media (min-width: 900px) {
+  .picker-switch {
+    align-self: flex-start;
+  }
+}
+
+/* ---------- The Plinko board. It is painted from the same colours as the wheel. ---------- */
+
+.plinko .wheel-label {
+  text-anchor: start;
+}
+.plinko-pegs circle {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.plinko-slot {
+  transition: opacity 0.35s;
+}
+.plinko.has-pick .plinko-slot:not(.lit) {
+  opacity: 0.5;
+}
+html[data-theme='anime'] .plinko-frame {
+  fill: var(--wheel-base);
+}
+html[data-theme='anime'] .plinko-field {
+  fill: var(--wheel-base);
+  stroke: var(--wheel-rim);
+  stroke-width: 1.5;
+}
+html[data-theme='anime'] .plinko-slot rect {
+  stroke: var(--wheel-ink);
+  stroke-width: 1.4;
+}
+html[data-theme='anime'] .plinko-slot.lit rect {
+  stroke: var(--wheel-rim);
+  stroke-width: 2.6;
+  animation: slot-lit 0.9s ease-in-out 3;
+}
+html[data-theme='anime'] .plinko-wall {
+  stroke: var(--wheel-rim);
+  stroke-width: 2.2;
+  stroke-linecap: round;
+}
+html[data-theme='anime'] .plinko-pegs .a {
+  fill: var(--wheel-rim);
+}
+html[data-theme='anime'] .plinko-pegs .b {
+  fill: var(--wheel-dot);
+}
+html[data-theme='anime'] .plinko-ball circle {
+  fill: var(--pink);
+  stroke: var(--wheel-rim);
+  stroke-width: 1.5;
+}
+html[data-theme='anime'] .plinko-ball .shine {
+  fill: #fff;
+  stroke: none;
+  opacity: 0.85;
+}
+@keyframes slot-lit {
+  50% {
+    filter: brightness(1.18);
+  }
+}
+html[data-theme='zen'] .plinko-frame {
+  fill: none;
+}
+html[data-theme='zen'] .plinko-field {
+  fill: var(--card);
+  stroke: var(--line);
+  stroke-width: 0.6;
+}
+html[data-theme='zen'] .plinko-wash {
+  fill: var(--card);
+  opacity: 0.86;
+  transition: opacity 0.4s;
+}
+html[data-theme='zen'] .plinko-slot.lit .plinko-wash {
+  opacity: 0.5;
+}
+html[data-theme='zen'] .plinko-wall {
+  stroke: var(--ink);
+  stroke-opacity: 0.26;
+  stroke-width: 0.5;
+}
+html[data-theme='zen'] .plinko-pegs circle {
+  fill: var(--ink);
+  opacity: 0.5;
+}
+html[data-theme='zen'] .plinko-ball circle {
+  fill: var(--m1);
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme='anime'] .plinko-slot.lit rect {
+    animation: none;
+  }
+}
+
+/* ---------- Drive-In: a roadside diner. Cherry red, mint, cream, a striped awning on top. ---------- */
+html[data-skin='drivein'] {
+  --bg: #f8eeda;
+  --ink: #33202b;
+  --char: saturate(1.04) sepia(0.1);
+  --char-shadow: rgba(51, 32, 43, 0.24);
+  --soft: #73525a;
+  --card: #fff8ec;
+  --navy: #33202b;
+  --pink: #e0474c;
+  --pink-soft: #f9c9c4;
+  --sky: #3fae98;
+  --sky-soft: #cdeee4;
+  --lemon: #ffd66b;
+  --mint: #a6e0cf;
+  --page:
+    linear-gradient(180deg, #e0474c 0, #e0474c 8px, transparent 8px, transparent 22px, #33202b 22px, #33202b 25px, #a9dccb 25px, #cdeada 34%, #f3ecd6 66%, #f8eeda 100%),
+    repeating-linear-gradient(90deg, #e0474c 0, #e0474c 22px, #fff8ec 22px, #fff8ec 44px);
+  --scan: rgba(51, 32, 43, 0.035);
+  --placeholder: #a98f93;
+  --backdrop: rgba(51, 32, 43, 0.55);
+  --logo-fill: linear-gradient(180deg, #ff8a80 6%, #e0474c 46%, #b8303a 94%);
+  --logo-key: #fff8ec;
+  --logo-back: #33202b;
+  --logo-shadow: #33202b;
+  --kana-bg: #3fae98;
+  --kana-text: #fff8ec;
+  --box: linear-gradient(180deg, #e8565a, #d23d45 55%, #b12c38);
+  --box-edge: #ffc2bc;
+  --box-text: #fff8ec;
+  --box-name: #ffd66b;
+  --box-soft: #ffd9d4;
+  --box-warn: #ffe7a6;
+  --tab-bg: #7fd1b9;
+  --tab-text: #33202b;
+  --primary: linear-gradient(180deg, #ffe9a6 0%, #ffd66b 50%, #f5b53c 100%);
+  --spin: linear-gradient(180deg, #a6e6d4 0%, #7fd1b9 50%, #49ad95 100%);
+  --spin-text: #fff8ec;
+  --spin-stroke: #33202b;
+  --fx-a: #fff8ec;
+  --fx-b: #ffd66b;
+  --fx-c: #7fd1b9;
+  --w1: #e0474c;
+  --w2: #fff8ec;
+  --w3: #7fd1b9;
+  --w4: #ffd66b;
+  --w5: #f7a8a2;
+  --w6: #6cc0d6;
+  --wheel-ink: #33202b;
+  --wheel-base: #33202b;
+  --wheel-rim: #fff8ec;
+  --wheel-dot: #ffd66b;
+  --wheel-hub: #fff8ec;
+  --wheel-text: #33202b;
+}
+
+/* ---------- Minimal, with colour: warm paper, four quiet colours, round shapes ---------- */
+html[data-theme='zen'] {
+  --bg: #f1ece2;
+  --ink: #23302f;
+  --soft: #6d7773;
+  --card: #faf7f0;
+  --warn: #b4472f;
+  --line: rgba(35, 48, 47, 0.18);
+  --m1: #c65a3a;
+  --m2: #d7a13b;
+  --m3: #8aa189;
+  --m4: #5f84a2;
+  --sky: #5f84a2;
+  --wheel-text: #23302f;
+  /* Kara and the reviewers keep their colours here, turned well down. */
+  --char: saturate(0.5) sepia(0.16) contrast(0.96) brightness(1.02);
+}
+html[data-theme='zen'] .wordmark {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 21px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  text-transform: none;
+}
+/* A small dial in the four colours stands in for a logo. */
+html[data-theme='zen'] .wordmark::before {
+  content: '';
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: conic-gradient(var(--m1) 0 25%, var(--m2) 0 50%, var(--m3) 0 75%, var(--m4) 0);
+  -webkit-mask: radial-gradient(circle, transparent 0 3.2px, #000 3.6px);
+  mask: radial-gradient(circle, transparent 0 3.2px, #000 3.6px);
+}
+html[data-theme='zen'] .location svg {
+  color: var(--m1);
+}
+html[data-theme='zen'] input::placeholder {
+  color: #a7a79c;
+}
+html[data-theme='zen'] .chip {
+  border-radius: 999px;
+  padding: 3px 11px;
+}
+html[data-theme='zen'] .chip-include {
+  color: var(--ink);
+  border-color: var(--m3);
+  background: color-mix(in srgb, var(--m3) 22%, transparent);
+}
+html[data-theme='zen'] .chip-exclude {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--m1) 60%, transparent);
+  background: color-mix(in srgb, var(--m1) 10%, transparent);
+}
+html[data-theme='zen'] .primary {
+  background: var(--m1);
+  color: #fff8ee;
+  border-radius: 999px;
+  font-weight: 500;
+  letter-spacing: 0.05em;
+}
+html[data-theme='zen'] .primary.spin {
+  min-width: 176px;
+  padding: 14px 44px 15px;
+  font-size: 17px;
+  letter-spacing: 0.08em;
+  text-transform: none;
+}
+html[data-theme='zen'] .pick-kicker {
+  color: var(--m1);
+}
+html[data-theme='zen'] .segmented {
+  border-radius: 10px;
+  overflow: hidden;
+}
+html[data-theme='zen'] .switch.on {
+  background: var(--m3);
+  border-color: var(--m3);
+}
+html[data-theme='zen'] .sheet {
+  border-top: 0;
+  border-radius: 18px 18px 0 0;
+  box-shadow: 0 -1px 0 var(--line);
+}
+html[data-theme='zen'] .fx-ring {
+  border-color: var(--m2);
+}
+html[data-theme='zen'] .fx-ring + .fx-ring {
+  border-color: var(--m4);
+}
+html[data-theme='zen'] .wheel-label {
+  font-weight: 500;
+}
+/* Kara stands beside the status line, small and muted. */
+html[data-theme='zen'] .dock {
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+html[data-theme='zen'] .kara {
+  width: 96px;
+  flex: none;
+  margin: -6px 0 -6px -8px;
+  filter: var(--char);
+  pointer-events: none;
+}
+html[data-theme='zen'] .dock-main {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+html[data-theme='zen'] .reviews-tab img,
+html[data-theme='zen'] .reviews-chibi {
+  filter: var(--char);
+}
+/* On the board the reviewer's bubble sits over the pegs, clear of the names in the slots. */
+@media (max-width: 899px) {
+  .stage.is-plinko .reviewer-say {
+    bottom: 37%;
+    right: 30px;
   }
 }

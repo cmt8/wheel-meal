@@ -5,6 +5,9 @@ import { formatDistance } from './format'
 import { isOpenAt } from './hours'
 import { buildOverpassQuery, LookupError, mapElements, OVERPASS_ENDPOINTS, queryOverpass, type OsmElement } from './osm'
 import { parseQuery } from './parser'
+import { boardFor, dealBoard, dropPath, PLINKO_SLOTS, slotLines, slotOfColumn } from './plinko'
+import { THEMES } from './types'
+import { karaSvg, OUTFITS, type OutfitId } from '../kara/kara'
 import { newestVideosUrl, REVIEWERS, reviewerLine, reviewSearchUrl } from './reviews'
 import { buildSearchUrl, parseSearch, playerUrl } from './youtube'
 import { containsTerm, normalize } from './text'
@@ -344,5 +347,96 @@ describe('what a reviewer says after a spin', () => {
     expect(reviewerLine(REVIEWERS.reviewbrah, 'Taco Bell', 1)).not.toBe(a)
     expect(reviewerLine(REVIEWERS.reviewbrah, 'Taco Bell', 3)).toBe(a)
     expect(reviewerLine(REVIEWERS.wayne, 'Taco Bell', 0)).not.toBe(a)
+  })
+})
+
+describe('the Plinko board', () => {
+  const seeded = (seed: number) => () => {
+    seed = (seed * 1664525 + 1013904223) % 4294967296
+    return seed / 4294967296
+  }
+
+  it('has a slot for each place, up to eight', () => {
+    expect(boardFor(1).slots).toBe(1)
+    expect(boardFor(5).slots).toBe(5)
+    expect(boardFor(8).slots).toBe(8)
+    expect(boardFor(300).slots).toBe(PLINKO_SLOTS)
+    for (let n = 1; n <= 12; n++) expect(boardFor(n).cols).toBeGreaterThanOrEqual(6)
+  })
+
+  it('sends the ball to the slot that holds the pick, one peg at a time', () => {
+    const rng = seeded(7)
+    for (let n = 1; n <= 9; n++) {
+      const board = boardFor(n)
+      for (let column = 0; column < board.cols; column++) {
+        for (let turn = 0; turn < 25; turn++) {
+          const path = dropPath(board, column, rng)
+          expect(path).toHaveLength(board.rows + 1)
+          expect(path[path.length - 1]).toBe(2 * column + 1)
+          expect(path[0] % 2).toBe(1)
+          for (let i = 1; i < path.length; i++) {
+            expect(Math.abs(path[i] - path[i - 1])).toBe(1)
+            expect(path[i]).toBeGreaterThanOrEqual(1)
+            expect(path[i]).toBeLessThanOrEqual(2 * board.cols - 1)
+          }
+        }
+      }
+    }
+  })
+
+  it('keeps every place in its slot when they all fit', () => {
+    const places = ['a', 'b', 'c', 'd']
+    expect(dealBoard(places, 2, 8)).toEqual({ shown: places, slot: 2 })
+  })
+
+  it('puts the pick and seven others on the board when there are many places', () => {
+    const rng = seeded(11)
+    const places = Array.from({ length: 140 }, (_, i) => `place ${i}`)
+    for (let turn = 0; turn < 50; turn++) {
+      const winner = Math.floor(rng() * places.length)
+      const { shown, slot } = dealBoard(places, winner, PLINKO_SLOTS, rng)
+      expect(shown).toHaveLength(PLINKO_SLOTS)
+      expect(shown[slot]).toBe(places[winner])
+      expect(new Set(shown).size).toBe(PLINKO_SLOTS)
+    }
+  })
+
+  it('maps peg columns to slots and fits names on a slot', () => {
+    const board = boardFor(3)
+    expect(board.per).toBe(2)
+    expect([0, 1, 2, 3, 4, 5].map((c) => slotOfColumn(board, c))).toEqual([0, 0, 1, 1, 2, 2])
+    expect(slotLines("Raising Cane's Chicken Fingers", 13, 2)).toEqual(["Raising", "Cane's…"])
+    expect(slotLines('Taco Bell', 13, 2)).toEqual(['Taco Bell'])
+    expect(slotLines('Supercalifragilistic', 8, 2)).toEqual(['Supercal…'])
+  })
+})
+
+describe("Kara's drawings", () => {
+  it('draws every pose in every outfit', () => {
+    for (const outfit of Object.keys(OUTFITS) as OutfitId[]) {
+      for (const pose of ['idle', 'spin', 'cheer', 'pout', 'sleepy'] as const) {
+        const svg = karaSvg(pose, outfit)
+        expect(svg.startsWith('<svg')).toBe(true)
+        expect(svg).toContain('id="kara"')
+        expect(svg).not.toContain('undefined')
+        expect(svg).not.toContain('NaN')
+        // A browser refuses the whole picture if any tag names an attribute twice.
+        for (const tag of svg.match(/<[a-zA-Z][^>]*>/g) ?? []) {
+          const names = [...tag.matchAll(/\s([a-zA-Z-]+)="/g)].map((m) => m[1])
+          expect(new Set(names).size, tag).toBe(names.length)
+        }
+      }
+    }
+  })
+
+  it('gives each outfit its own look and keeps the classic one as it was', () => {
+    const idle = (Object.keys(OUTFITS) as OutfitId[]).map((id) => karaSvg('idle', id))
+    expect(new Set(idle).size).toBe(idle.length)
+    expect(karaSvg('idle', 'classic')).toContain('#7CC8FF')
+    expect(karaSvg('idle', 'midnight')).not.toContain('#7CC8FF"')
+  })
+
+  it('has an outfit for every theme', () => {
+    for (const theme of THEMES) expect(OUTFITS[theme.outfit]).toBeDefined()
   })
 })

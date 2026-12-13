@@ -134,7 +134,7 @@ try {
   await page.waitForTimeout(500)
   if (await page.getByText('YouTube key').count()) errors.push('Settings still has a YouTube key box')
   if ((await page.getByRole('radiogroup', { name: 'Theme' }).count()) !== 1) errors.push('Settings has no theme picker')
-  if ((await page.getByRole('radio').filter({ has: page.locator('.theme-name') }).count()) !== 5) errors.push('the theme picker should offer five themes')
+  if ((await page.getByRole('radio').filter({ has: page.locator('.theme-name') }).count()) !== 6) errors.push('the theme picker should offer six themes')
   await page.getByLabel('Places on the wheel').fill('17')
   await page.waitForTimeout(300)
   await shot('09-anime-settings')
@@ -153,7 +153,7 @@ try {
     await pg.getByRole('radio', { name: new RegExp('^' + name) }).click()
     await pg.waitForTimeout(250)
   }
-  for (const [name, id] of [['Pastel', 'pastel'], ['Midnight', 'midnight'], ['City Pop', 'citypop'], ['Minimal', 'minimal'], ['Classic', 'classic']]) {
+  for (const [name, id] of [['Pastel', 'pastel'], ['Midnight', 'midnight'], ['City Pop', 'citypop'], ['Drive-In', 'drivein'], ['Minimal', 'minimal'], ['Classic', 'classic']]) {
     await setTheme(page, name)
     await shot('12-' + id + '-settings')
     await page.getByRole('button', { name: 'Close' }).click()
@@ -167,16 +167,70 @@ try {
     await shot('13-' + id + '-pick')
     const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     if (over > 0) errors.push(name + ' on a phone scrolls sideways by ' + over + 'px')
+    // Kara is in every theme, in that theme's outfit, and her picture loads.
+    const kara = await page.evaluate(() => { const k = document.querySelector('img.kara'); return k ? k.naturalWidth : -1 })
+    if (kara <= 0) errors.push(name + ': Kara is missing or her picture did not load')
     if (id === 'minimal') {
-      if (await page.locator('.kara').count()) errors.push('Minimal should have no mascot')
       await page.getByRole('button', { name: "Open Wayne Dang's reviews" }).click()
       await page.waitForTimeout(500)
       await shot('14-minimal-reviews-panel')
       await page.getByRole('button', { name: 'Close reviews' }).click()
     }
   }
-  await setTheme(page, 'Minimal')
-  await page.getByRole('button', { name: 'Close' }).click()
+  // Safari on iOS fills the strips under its bars from fixed layers, so the page background must not be one.
+  const fixedBg = await page.evaluate(() => ['.app', 'body', 'html'].flatMap((sel) => ['::before', '::after'].map((ps) => [sel + ps, getComputedStyle(document.querySelector(sel), ps).position])).filter(([, pos]) => pos === 'fixed').map(([n]) => n))
+  if (fixedBg.length) errors.push('a fixed layer is back in the page background: ' + fixedBg.join(', '))
+  if ((await page.evaluate(() => getComputedStyle(document.body).backgroundColor)) === 'rgba(0, 0, 0, 0)') errors.push('the body has no background colour')
+  if ((await page.locator('.edge').count()) !== 2) errors.push('the two edge strips for Safari are missing')
+  // Plinko: the other way to pick. Same places, a ball through the pegs, the slot is the pick.
+  const way = page.getByRole('radiogroup', { name: 'Way to pick' })
+  if ((await way.count()) !== 1) errors.push('no switch between the wheel and Plinko')
+  await way.getByRole('radio', { name: 'Plinko' }).click()
+  await page.waitForTimeout(500)
+  if (!(await page.locator('svg.plinko').count())) errors.push('choosing Plinko did not show the board')
+  if ((await page.locator('.plinko-slot').count()) !== 8) errors.push('the Plinko board should have 8 slots when more than 8 places are in play')
+  if (await page.locator('.pick-name').count()) errors.push('the wheel\'s pick stayed on screen after the switch to Plinko')
+  await page.getByText(/Each drop puts 8 of \d+ places on the board\./).waitFor({ timeout: 5000 })
+  await shot('14b-plinko-board')
+  await page.getByRole('button', { name: /^Drop( Again)?$/ }).click()
+  await page.waitForTimeout(1500)
+  await shot('14c-plinko-dropping')
+  await page.getByText('The ball picked').waitFor({ timeout: 20000 })
+  await page.waitForTimeout(900)
+  await shot('14d-plinko-pick')
+  const dropped = await page.locator('.pick-name').innerText()
+  console.log('plinko picked:', dropped)
+  const litName = await page.locator('.plinko-slot.lit').getAttribute('data-name')
+  if (litName !== dropped) errors.push('the lit slot (' + litName + ') is not the pick (' + dropped + ')')
+  const ballIn = await page.evaluate(() => {
+    const b = document.querySelector('.plinko-ball').getBoundingClientRect(), s = document.querySelector('.plinko-slot.lit rect').getBoundingClientRect()
+    return b.left >= s.left - 1 && b.right <= s.right + 1 && b.bottom <= s.bottom + 1 && b.top >= s.top
+  })
+  if (!ballIn) errors.push('the ball did not come to rest inside the lit slot')
+  const saidDrop = await page.locator('.reviewer-say').innerText().catch(() => '')
+  if (!saidDrop.includes(dropped)) errors.push('the reviewer did not speak about the Plinko pick')
+  if ((await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)) > 0) errors.push('Plinko on a phone scrolls sideways')
+  await page.getByRole('button', { name: 'Drop Again' }).click()
+  await page.waitForTimeout(1200)
+  await page.getByText('The ball picked').waitFor({ timeout: 20000 })
+  const droppedAgain = await page.locator('.pick-name').innerText()
+  if (droppedAgain === dropped) errors.push('Drop Again landed on the place that was turned down')
+  for (const [name] of [['Midnight'], ['Minimal']]) {
+    await setTheme(page, name)
+    await page.getByRole('button', { name: 'Close' }).click()
+    await page.waitForTimeout(600)
+    await page.getByRole('button', { name: /^Drop( Again)?$/ }).click()
+    await page.waitForTimeout(1200)
+    await page.getByText('The ball picked').waitFor({ timeout: 20000 })
+    await page.waitForTimeout(900)
+    await shot('14e-plinko-' + name.toLowerCase() + '-pick')
+  }
+  // The choice is kept, and the wheel comes back when it is chosen again.
+  if (!/"picker":"plinko"/.test(await page.evaluate(() => localStorage.getItem('wheel-meal:settings:v1')))) errors.push('the Plinko choice was not saved')
+  await way.getByRole('radio', { name: 'Wheel' }).click()
+  await page.waitForTimeout(400)
+  if (await page.locator('svg.plinko').count()) errors.push('choosing the wheel did not bring the wheel back')
+  await page.getByRole('button', { name: /^Spin( Again)?$/ }).waitFor()
   const saved = await page.evaluate(() => localStorage.getItem('wheel-meal:settings:v1'))
   console.log('saved settings:', saved)
   if (/youtubeKey/.test(saved)) errors.push('a YouTube key field is still saved')
@@ -225,6 +279,19 @@ try {
   if (Math.min(...gaps) < 55) errors.push('vibration ticks run together')
   if (Math.max(...gaps) > 700) errors.push('a long silent stretch in the vibration')
   if (!Array.isArray(buzzes[buzzes.length - 1][1])) errors.push('no stronger buzz on the pick')
+  // Plinko with 180 places: 8 of them a drop, the vibration ticks on each peg.
+  await page2.evaluate(() => { window.__buzz = [] })
+  await page2.getByRole('radiogroup', { name: 'Way to pick' }).getByRole('radio', { name: 'Plinko' }).click()
+  await page2.getByText('Each drop puts 8 of 180 places on the board.').waitFor({ timeout: 5000 })
+  await page2.getByRole('button', { name: /^Drop( Again)?$/ }).click()
+  await page2.getByText('The ball picked').waitFor({ timeout: 20000 })
+  await page2.waitForTimeout(700)
+  await page2.screenshot({ path: path.join(outDir, '16b-plinko-180-pick.png') })
+  const drops = await page2.evaluate(() => window.__buzz)
+  const pegTicks = drops.filter(([, p]) => typeof p === 'number')
+  console.log('plinko vibration: ticks', pegTicks.length, '| last', JSON.stringify(drops[drops.length - 1]?.[1]))
+  if (pegTicks.length < 8) errors.push('too few vibration ticks during the drop')
+  if (!Array.isArray(drops[drops.length - 1]?.[1])) errors.push('no stronger buzz on the Plinko pick')
   const saved2 = await page2.evaluate(() => localStorage.getItem('wheel-meal:settings:v1'))
   if (/OLD-KEY/.test(saved2)) errors.push('a key typed in an earlier version is still saved')
 
@@ -271,12 +338,12 @@ try {
     await wide('pick')
     await page3.locator('.reviewer-say').waitFor({ timeout: 5000 })
     await page3.waitForTimeout(900)
-    await page3.screenshot({ path: path.join(outDir, '18b-' + tag + '-reviewer-says.png') })
     const clash = await page3.evaluate(() => {
       const a = document.querySelector('.reviewer-say').getBoundingClientRect()
       return [...document.querySelectorAll('.side button, .side a, .status')].some((el) => { const b = el.getBoundingClientRect(); return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom })
     })
     if (clash) errors.push(tag + ': the reviewer\'s bubble covers a button')
+    await page3.screenshot({ path: path.join(outDir, '18b-' + tag + '-reviewer-says.png') })
     const tall = await page3.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)
     if (tall > 0) errors.push(tag + ' pick: the page is ' + tall + 'px taller than the window')
     if (w === 1280) {
@@ -290,7 +357,7 @@ try {
       await page3.getByRole('button', { name: 'Close' }).click()
     }
     if (w !== 1920) {
-      for (const [name, id] of [['Pastel', 'pastel'], ['Midnight', 'midnight'], ['City Pop', 'citypop'], ['Minimal', 'minimal']]) {
+      for (const [name, id] of [['Pastel', 'pastel'], ['Midnight', 'midnight'], ['City Pop', 'citypop'], ['Drive-In', 'drivein'], ['Minimal', 'minimal']]) {
         await page3.getByRole('button', { name: 'Settings' }).click()
         await page3.getByRole('radio', { name: new RegExp('^' + name) }).click()
         await page3.waitForTimeout(250)
@@ -300,6 +367,15 @@ try {
         await wide(name)
       }
     }
+    // Plinko on a desktop window: the pick must not make the page taller than the window.
+    await page3.getByRole('radiogroup', { name: 'Way to pick' }).getByRole('radio', { name: 'Plinko' }).click()
+    await page3.getByRole('button', { name: /^Drop( Again)?$/ }).click()
+    await page3.getByText('The ball picked').waitFor({ timeout: 20000 })
+    await page3.waitForTimeout(900)
+    await page3.screenshot({ path: path.join(outDir, '22-' + tag + '-plinko-pick.png') })
+    await wide('plinko pick')
+    const tallP = await page3.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)
+    if (tallP > 0) errors.push(tag + ' plinko pick: the page is ' + tallP + 'px taller than the window')
     await ctx3.close()
   }
 } finally {

@@ -16,6 +16,7 @@ export const HISTORY_LIMIT = 10
 
 export const DEFAULT_SETTINGS: Settings = {
   theme: 'classic',
+  picker: 'wheel',
   sound: true,
   haptics: true,
   wheelSize: 10,
@@ -38,6 +39,7 @@ export function loadSettings(): Settings {
       ...merged,
       // Earlier versions had two modes, saved as 'anime' and 'zen'.
       theme: (merged.theme as string) === 'zen' ? 'minimal' : THEMES.some((t) => t.id === merged.theme) ? merged.theme : 'classic',
+      picker: merged.picker === 'plinko' ? 'plinko' : 'wheel',
       wheelSize:
         Number.isInteger(merged.wheelSize) && merged.wheelSize >= 0 && merged.wheelSize <= WHEEL_MAX
           ? merged.wheelSize

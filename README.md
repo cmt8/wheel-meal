@@ -1,8 +1,8 @@
 # Wheel Meal
 
 A web app made for a phone's browser first, with a wider layout for a desktop window. It finds
-places to eat near you, lets you filter in plain words and spins a wheel to pick one. It comes
-in five themes, chosen in Settings. Nothing runs on a server: the place lookup and the filters
+places to eat near you, lets you filter in plain words and picks one, by a wheel or by a Plinko
+board. It comes in six themes, chosen in Settings. Nothing runs on a server: the place lookup and the filters
 run in the browser.
 
 ## How it behaves
@@ -14,8 +14,19 @@ run in the browser.
 - Settings has the theme picker. Classic is the default: a 90s cel-anime title card. Pastel is
   the same drawing in soft colours with a thin line. Midnight is dark, with chrome type and a
   neon underglow, after late-90s street racing. City Pop is a coral sunset over a teal sea.
-  Minimal is plain: one typeface, hairlines, no mascot. A theme is a set of colour variables
+  Drive-In is a cherry and mint diner under a striped awning. Minimal is quiet: one typeface,
+  hairlines, four warm colours and a dial for a wheel. A theme is a set of colour variables
   (`html[data-skin=...]` in `src/styles.css`) over one of two page designs.
+- Kara, the hostess, is in every theme and wears an outfit for each: her carhop dress in Classic
+  and Minimal (muted there), a magical maid dress in Pastel, a race queen's dress and chequered
+  flag in Midnight, a seaside dress in City Pop and a diner uniform in Drive-In. She is drawn by
+  code, in `src/kara/kara.ts`: one set of parts, five poses, five outfits. `tools/kara-sheet.mjs`
+  lays the outfits side by side.
+- There are two ways to pick, switched above the wheel: the wheel, and Plinko, where a ball
+  falls through pegs into a slot and the slot is the pick. Both use the same places, filters,
+  vibration and reviewer. The pick is made the same way for both; the board only shows it. A
+  Plinko board has at most 8 slots, so with more places each drop puts the pick and 7 others on
+  the board.
 - The wheel holds as many places as Settings says: any number, or All. When the list is longer
   than the wheel, fast food, chains and places tagged for delivery are three times as likely to
   be dealt as the rest. Past about 120 wedges the names are left off the wheel.
@@ -23,6 +34,10 @@ run in the browser.
   the wheel. Nothing opens over the page. "Spin Again" takes the pick off the wheel and spins.
 - The phone vibrates with a tick as wedges pass, from the tap to the stop, and with a longer
   buzz on the pick, in browsers that support vibration. Settings can turn it off.
+- The page background is never a fixed layer. Safari on an iPhone does not draw fixed layers
+  under its bars and fills those strips with the body's colour or the colour of a fixed element
+  at that edge, so the sky scrolls with the page and two thin strips (iOS only, `.edge` in
+  `index.html`) carry the colour of its top and bottom.
 - From 900 px wide the wheel sits on the left with the location, filter, Kara and the buttons
   beside it, and Settings opens as a dialog in the middle of the window.
 - Reviews live in a panel at the right edge. The reviewer's chibi sticks out of the edge and
@@ -87,7 +102,7 @@ screenshots; `tools/sitecheck.mjs` checks the failed-lookup screen and `config.j
 
 ## Not yet tried on a real device
 
-Location on a phone and the feel of the vibration have not
+Location on a phone, the feel of the vibration and the Safari background fix have not
 been tried on a real device. The map lookup and the YouTube search and player have been tried
 on the live page in a desktop-class browser.
 

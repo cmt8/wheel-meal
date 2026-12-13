@@ -1,3 +1,5 @@
+import type { OutfitId } from '../kara/kara'
+
 export interface GeoPoint {
   lat: number
   lon: number
@@ -62,16 +64,19 @@ export interface ParsedQuery {
 }
 
 /** A theme is a set of colours and shapes on one of two page designs. */
-export type ThemeId = 'classic' | 'pastel' | 'midnight' | 'citypop' | 'minimal'
+export type ThemeId = 'classic' | 'pastel' | 'midnight' | 'citypop' | 'drivein' | 'minimal'
+/** The two ways to pick: the wheel, or a ball dropped through pegs. */
+export type PickerId = 'wheel' | 'plinko'
 /** The page design a theme is drawn on: 'anime' has Kara and the cel look, 'zen' is the plain one. */
 export type ThemeFamily = 'anime' | 'zen'
 
-export const THEMES: readonly { id: ThemeId; name: string; note: string; family: ThemeFamily; chrome: string; swatch: readonly string[] }[] = [
-  { id: 'classic', name: 'Classic', note: '90s cel anime', family: 'anime', chrome: '#8D97EE', swatch: ['#F2508F', '#FFD23C', '#38B6E6', '#1B1740'] },
-  { id: 'pastel', name: 'Pastel', note: 'Soft and cute', family: 'anime', chrome: '#F6DDEA', swatch: ['#F3B6CF', '#FBEBB5', '#B9D6F2', '#CDBFEA'] },
-  { id: 'midnight', name: 'Midnight', note: 'Dark, street racing', family: 'anime', chrome: '#0E0D1A', swatch: ['#12111F', '#FF2E88', '#22D3EE', '#FFD83A'] },
-  { id: 'citypop', name: 'City Pop', note: 'Sunset by the sea', family: 'anime', chrome: '#F6A98C', swatch: ['#FF7A66', '#F7C04A', '#2BA6A6', '#16305C'] },
-  { id: 'minimal', name: 'Minimal', note: 'Plain and quiet', family: 'zen', chrome: '#F5F5F2', swatch: ['#F5F5F2', '#C9C9C4', '#77777A', '#1A1A1A'] },
+export const THEMES: readonly { id: ThemeId; name: string; note: string; family: ThemeFamily; chrome: string; swatch: readonly string[]; outfit: OutfitId }[] = [
+  { id: 'classic', name: 'Classic', note: '90s cel anime', family: 'anime', chrome: '#8D97EE', swatch: ['#F2508F', '#FFD23C', '#38B6E6', '#1B1740'], outfit: 'classic' },
+  { id: 'pastel', name: 'Pastel', note: 'Soft and cute', family: 'anime', chrome: '#F6DDEA', swatch: ['#F3B6CF', '#FBEBB5', '#B9D6F2', '#CDBFEA'], outfit: 'pastel' },
+  { id: 'midnight', name: 'Midnight', note: 'Dark, street racing', family: 'anime', chrome: '#0E0D1A', swatch: ['#12111F', '#FF2E88', '#22D3EE', '#FFD83A'], outfit: 'midnight' },
+  { id: 'citypop', name: 'City Pop', note: 'Sunset by the sea', family: 'anime', chrome: '#F6A98C', swatch: ['#FF7A66', '#F7C04A', '#2BA6A6', '#16305C'], outfit: 'citypop' },
+  { id: 'drivein', name: 'Drive-In', note: 'Cherry and mint diner', family: 'anime', chrome: '#E0474C', swatch: ['#E0474C', '#FFF8EC', '#7FD1B9', '#FFD66B'], outfit: 'drivein' },
+  { id: 'minimal', name: 'Minimal', note: 'Quiet, warm colours', family: 'zen', chrome: '#F1ECE2', swatch: ['#C65A3A', '#D7A13B', '#8AA189', '#5F84A2'], outfit: 'classic' },
 ]
 
 export function themeInfo(id: ThemeId) {
@@ -86,6 +91,8 @@ export interface HistoryEntry {
 
 export interface Settings {
   theme: ThemeId
+  /** Which picker is on the screen. */
+  picker: PickerId
   sound: boolean
   haptics: boolean
   /** How many places are dealt onto the wheel. 0 means every place that passes the filter. */

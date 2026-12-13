@@ -19,6 +19,8 @@ interface Props {
 // The wheel's paint comes from the theme: six wedge colours, a line colour, a rim and a hub.
 const CANDY = ['var(--w1)', 'var(--w2)', 'var(--w3)', 'var(--w4)', 'var(--w5)', 'var(--w6)']
 const INK = 'var(--wheel-ink)'
+// Minimal has four quiet colours. They run round the rim of its dial.
+const QUIET = ['var(--m1)', 'var(--m2)', 'var(--m3)', 'var(--m4)']
 
 const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -27,6 +29,19 @@ const reducedMotion = () =>
 function polar(deg: number, r: number): [number, number] {
   const rad = (deg * Math.PI) / 180
   return [r * Math.sin(rad), -r * Math.cos(rad)]
+}
+
+/** A slice of a ring, from radius `inner` to `outer`, with a small gap either side. */
+function bandPath(i: number, n: number, inner: number, outer: number, gapDeg: number): string {
+  const a = 360 / n
+  const from = i * a + gapDeg / 2
+  const to = (i + 1) * a - gapDeg / 2
+  const [x1, y1] = polar(from, outer)
+  const [x2, y2] = polar(to, outer)
+  const [x3, y3] = polar(to, inner)
+  const [x4, y4] = polar(from, inner)
+  const big = to - from > 180 ? 1 : 0
+  return `M${x1.toFixed(2)} ${y1.toFixed(2)}A${outer} ${outer} 0 ${big} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}L${x3.toFixed(2)} ${y3.toFixed(2)}A${inner} ${inner} 0 ${big} 0 ${x4.toFixed(2)} ${y4.toFixed(2)}Z`
 }
 
 function wedgePath(i: number, n: number, r: number): string {
@@ -106,7 +121,7 @@ export const Wheel = forwardRef<WheelHandle, Props>(function Wheel({ places, the
   const a = n > 0 ? 360 / n : 360
   // Names shrink as the wedges get thinner, and are left off once they would be too small to read.
   const baseFont = theme === 'zen' ? (n <= 6 ? 8.6 : n <= 8 ? 7.8 : n <= 10 ? 7 : 6.4) : n <= 6 ? 9.6 : n <= 8 ? 8.6 : n <= 10 ? 7.6 : 6.9
-  const fontSize = Math.min(baseFont, (theme === 'zen' ? 250 : 262) / Math.max(n, 1))
+  const fontSize = Math.min(baseFont, (theme === 'zen' ? 232 : 262) / Math.max(n, 1))
   const showLabels = fontSize >= 2.2
   const wedgeStroke = n <= 16 ? 1.8 : Math.max(0.25, (1.8 * 16) / n)
   const dots = Math.min(Math.max(n, 6) * 2, 48)
@@ -160,22 +175,32 @@ export const Wheel = forwardRef<WheelHandle, Props>(function Wheel({ places, the
         </>
       ) : (
         <>
+          <circle r="99.5" style={{ fill: 'var(--card)', stroke: 'var(--line)' }} strokeWidth="0.6" />
           <g ref={group} transform={`rotate(${rotation.current})`}>
-            <circle r="96" fill="none" style={{ stroke: 'var(--ink)' }} strokeWidth="0.7" />
+            {places.map((p, i) => {
+              let fill = QUIET[i % QUIET.length]
+              if (i === n - 1 && n > 1 && fill === QUIET[0]) fill = QUIET[2]
+              return (
+                <g key={p.id}>
+                  {n > 1 && <path d={wedgePath(i, n, 84)} style={{ fill }} fillOpacity="0.1" />}
+                  <path d={n === 1 ? bandPath(0, 2, 86, 96, 0) + bandPath(1, 2, 86, 96, 0) : bandPath(i, n, 86, 96, Math.min(2.4, 150 / n))} style={{ fill }} />
+                </g>
+              )
+            })}
             {n > 1 &&
               places.map((p, i) => {
-                const [x1, y1] = polar(i * a, 14)
-                const [x2, y2] = polar(i * a, 96)
-                return <line key={p.id} x1={x1} y1={y1} x2={x2} y2={y2} style={{ stroke: 'var(--ink)' }} strokeOpacity="0.22" strokeWidth={n <= 40 ? 0.5 : 0.25} />
+                const [x1, y1] = polar(i * a, 13)
+                const [x2, y2] = polar(i * a, 84)
+                return <line key={p.id} x1={x1} y1={y1} x2={x2} y2={y2} style={{ stroke: 'var(--ink)' }} strokeOpacity="0.16" strokeWidth={n <= 40 ? 0.45 : 0.22} />
               })}
             {showLabels && places.map((p, i) => {
-              const label = fitLabel(p.name, fontSize, 64, 0.5)
+              const label = fitLabel(p.name, fontSize, 58, 0.5)
               return (
                 <text
                   key={p.id}
                   className="wheel-label"
                   transform={`rotate(${(i + 0.5) * a - 90})`}
-                  x="89"
+                  x="80"
                   y="0"
                   textAnchor="end"
                   dominantBaseline="central"
@@ -188,9 +213,11 @@ export const Wheel = forwardRef<WheelHandle, Props>(function Wheel({ places, the
               )
             })}
           </g>
-          <circle r="2" style={{ fill: 'var(--ink)' }} />
+          <circle r="9" style={{ fill: 'var(--card)', stroke: 'var(--ink)' }} strokeWidth="0.8" />
+          <circle r="3.4" style={{ fill: 'var(--m1)' }} />
           <g ref={pointer} className="wheel-pointer">
-            <path d="M-4.2 -110 L4.2 -110 L0 -99 Z" style={{ fill: 'var(--ink)' }} />
+            <path d="M0 -84 C-3.4 -92 -6.4 -97 -6.4 -103 A6.4 6.4 0 0 1 6.4 -103 C6.4 -97 3.400 -92 0 -84 Z" style={{ fill: 'var(--m1)', stroke: 'var(--bg)' }} strokeWidth="1.2" />
+            <circle cx="0" cy="-103" r="2.1" style={{ fill: 'var(--bg)' }} />
           </g>
         </>
       )}

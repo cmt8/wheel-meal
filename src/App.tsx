@@ -1,11 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import chibiReviewbrah from './assets/chibi_reviewbrah.svg'
 import chibiWayne from './assets/chibi_wayne.svg'
-import karaCheer from './assets/kara_cheer.svg'
-import karaIdle from './assets/kara_idle.svg'
-import karaPout from './assets/kara_pout.svg'
-import karaSleepy from './assets/kara_sleepy.svg'
-import karaSpin from './assets/kara_spin.svg'
 import { applyFilter } from './core/filter'
 import { formatDistance, milesToMeters, openText } from './core/format'
 import { loadSiteConfig } from './core/config'
@@ -14,13 +9,20 @@ import { parseQuery } from './core/parser'
 import { HISTORY_LIMIT, RADIUS_CHOICES, WHEEL_MAX, loadSettings, saveSettings, wheelCount } from './core/storage'
 import { newestVideosUrl, REVIEWERS, reviewerLine, reviewSearchUrl } from './core/reviews'
 import { findReview, playerUrl, type ReviewLookup } from './core/youtube'
-import { THEMES, themeInfo, type GeoPoint, type Place, type Settings } from './core/types'
+import { PLINKO_SLOTS } from './core/plinko'
+import { THEMES, themeInfo, type GeoPoint, type PickerId, type Place, type Settings } from './core/types'
+import { karaUrl, type KaraPose } from './kara/kara'
 import { QUICK_WEIGHT, pickWinner, sampleWeighted } from './core/wheel'
+import { Plinko } from './ui/Plinko'
 import { Wheel, type WheelHandle } from './ui/Wheel'
 import { playTick, playWin, unlockSound } from './ui/sound'
 
 type Load = 'idle' | 'loading' | 'ok' | 'error'
 type Sheet = 'none' | 'location' | 'settings'
+const PICKERS: readonly { id: PickerId; name: string }[] = [
+  { id: 'wheel', name: 'Wheel' },
+  { id: 'plinko', name: 'Plinko' },
+]
 /** Deals the wheel. Fast food, chains and places tagged for delivery come up more often than sit-down places. */
 const deal = (places: Place[], size: number) => sampleWeighted(places, size, (p) => (p.quick ? QUICK_WEIGHT : 1))
 
@@ -167,7 +169,8 @@ export default function App() {
   const spinAfterDeal = useRef(false)
   const lastBuzz = useRef(0)
 
-  const { theme, location, radiusMiles, wheelSize } = settings
+  const { theme, picker, location, radiusMiles, wheelSize } = settings
+  const plinko = picker === 'plinko'
   const family = themeInfo(theme).family
   const update = useCallback((patch: Partial<Settings>) => setSettings((s) => ({ ...s, ...patch })), [])
 
@@ -335,34 +338,36 @@ export default function App() {
   const empty = load === 'ok' && wheel.length === 0
 
   let status: string
-  let pose = karaIdle
+  let pose: KaraPose = 'idle'
   if (needsLocation) {
     status = 'Set your location to find food nearby.'
   } else if (load === 'loading' || load === 'idle') {
     status = 'Finding places near you…'
-    pose = karaSleepy
+    pose = 'sleepy'
   } else if (load === 'error') {
     status = "Couldn't get places from the map servers."
-    pose = karaPout
+    pose = 'pout'
   } else if (empty) {
     status = vetoed.length && candidates.length === 0 && applyFilter(all, parsed.filter).length > 0
       ? "You've turned down every place on the list."
       : filtered
         ? 'Nothing nearby matches that filter.'
         : `No places within ${radiusMiles} mi.`
-    pose = karaPout
+    pose = 'pout'
   } else if (spinning) {
-    status = 'Spinning…'
-    pose = karaSpin
+    status = plinko ? 'Dropping…' : 'Spinning…'
+    pose = 'spin'
   } else if (winner) {
     status = ''
-    pose = karaCheer
+    pose = 'cheer'
   } else {
     const shown = wheel.length
     status =
-      candidates.length > shown
-        ? `${shown} of ${candidates.length} places are on the wheel.`
-        : `${shown} ${shown === 1 ? 'place' : 'places'} within ${radiusMiles} mi${filtered ? ' match your filter' : ''}.`
+      plinko && shown > PLINKO_SLOTS
+        ? `Each drop puts ${PLINKO_SLOTS} of ${shown} places on the board.`
+        : candidates.length > shown
+          ? `${shown} of ${candidates.length} places are on the ${plinko ? 'board' : 'wheel'}.`
+          : `${shown} ${shown === 1 ? 'place' : 'places'} within ${radiusMiles} mi${filtered ? ' match your filter' : ''}.`
   }
 
   const showPick = winner !== null && !spinning
@@ -471,9 +476,16 @@ export default function App() {
           {parsed.unmatched.length > 0 && <span className="unmatched">Not understood: {parsed.unmatched.join(', ')}</span>}
         </div>
       )}
+      <div className="picker-switch" role="radiogroup" aria-label="Way to pick">
+        {PICKERS.map((p) => (
+          <button key={p.id} role="radio" aria-checked={picker === p.id} className={picker === p.id ? 'on' : ''} onClick={() => { if (picker !== p.id) { update({ picker: p.id }); setWinner(null) } }} disabled={spinning}>
+            {p.name}
+          </button>
+        ))}
+      </div>
       </div>
 
-      <main className="stage">
+      <main className={'stage' + (plinko ? ' is-plinko' : '')}>
         {winner && !spinning && (
           <div className="stage-fx" aria-hidden="true">
             {family === 'anime' ? (
@@ -494,7 +506,11 @@ export default function App() {
           </div>
         )}
         <div className={'wheel-wrap' + (wheel.length === 0 ? ' is-empty' : '') + (load === 'loading' ? ' is-loading' : '')}>
-          <Wheel ref={wheelRef} places={wheel} theme={family} onTick={onTick} />
+          {plinko ? (
+            <Plinko ref={wheelRef} places={wheel} theme={family} onTick={onTick} />
+          ) : (
+            <Wheel ref={wheelRef} places={wheel} theme={family} onTick={onTick} />
+          )}
         </div>
         <button
           className={'reviews-tab' + (reviewsOpen ? ' open' : '') + (talking ? ' talking' : '')}
@@ -516,13 +532,13 @@ export default function App() {
 
       <div className="side">
       <footer className="dock">
-        {family === 'anime' && <img className="kara" src={pose} alt="Kara, the hostess" />}
+        <img className="kara" src={karaUrl(pose, themeInfo(theme).outfit)} alt="Kara, the hostess" />
         <div className="dock-main">
           <div className={'status' + (showPick ? ' pick' : '')} aria-live="polite">
             {family === 'anime' && <span className="status-name" aria-hidden="true">Kara</span>}
             {showPick ? (
               <>
-                <span className="pick-kicker">The wheel picked</span>
+                <span className="pick-kicker">{plinko ? 'The ball picked' : 'The wheel picked'}</span>
                 <strong className="pick-name"><span>{winner.name}</span></strong>
                 <span className="pick-meta">
                   {winner.emoji} {winner.categoryLabel} · {formatDistance(winner.distanceM)} ·{' '}
@@ -548,12 +564,12 @@ export default function App() {
               )
             ) : showPick ? (
               <>
-                <button className="primary pick-go" onClick={spinAgain}>Spin Again</button>
+                <button className="primary pick-go" onClick={spinAgain}>{plinko ? 'Drop Again' : 'Spin Again'}</button>
               </>
             ) : (
               <>
                 <button className="primary spin" onClick={() => void spin()} disabled={!canSpin}>
-                  Spin
+                  {plinko ? 'Drop' : 'Spin'}
                 </button>
                 {candidates.length > wheel.length && (
                   <button className="secondary" onClick={() => { setWheel(deal(candidates, dealt)); setWinner(null) }} disabled={!canSpin}>
@@ -619,7 +635,7 @@ export default function App() {
         </div>
         <Toggle label="Wayne mode" value={settings.wayneMode} onChange={(v) => update({ wayneMode: v })} />
         {!youtubeKey ? null : !reviewPlace ? (
-          <p className="reviews-note">Spin the wheel, or tap a place below, to play a review here.</p>
+          <p className="reviews-note">Make a pick, or tap a place below, to play a review here.</p>
         ) : review === 'loading' || review === null ? (
           <p className="reviews-note" aria-live="polite">Looking for a review of {reviewPlace}.</p>
         ) : review.kind === 'found' ? (
