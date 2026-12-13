@@ -8,7 +8,7 @@ import { LookupError, fetchNearby, geocodeZip, labelFor } from './core/osm'
 import { parseQuery } from './core/parser'
 import { HISTORY_LIMIT, RADIUS_CHOICES, WHEEL_MAX, loadSettings, saveSettings, wheelCount } from './core/storage'
 import { newestVideosUrl, REVIEWERS, reviewerLine, reviewSearchUrl } from './core/reviews'
-import { findReview, playerUrl, type ReviewLookup } from './core/youtube'
+import { loadChannel, pickReview, playerUrl, reviewsOf, type ChannelLoad, type ReviewLookup } from './core/youtube'
 import { PLINKO_SLOTS } from './core/plinko'
 import { THEMES, themeInfo, type GeoPoint, type PickerId, type Place, type Settings } from './core/types'
 import { karaUrl, type KaraPose } from './kara/kara'
@@ -156,6 +156,8 @@ export default function App() {
   const [lastPick, setLastPick] = useState<string | null>(null)
   const [reviewPlace, setReviewPlace] = useState<string | null>(null)
   const [review, setReview] = useState<ReviewLookup | 'loading' | null>(null)
+  // The titles of the reviewer's videos. A review plays only when one of them names the place.
+  const [channel, setChannel] = useState<ChannelLoad | 'loading' | null>(null)
   const [sheet, setSheet] = useState<Sheet>('none')
   const [reviewsOpen, setReviewsOpen] = useState(false)
   // After a spin the reviewer pops out and says a line about the pick. It leaves by itself.
@@ -377,22 +379,54 @@ export default function App() {
   // The review player uses the key in the site's settings file. Nobody types a key into the app.
   const youtubeKey = siteKey
 
-  // With a key, find the channel's video about the chosen place and play it in the section.
+  // With a key, read the channel's video titles once the panel is open. Nothing is asked while it
+  // is closed, so a spin alone uses none of the key's allowance.
   useEffect(() => {
-    // Nothing is looked up while the panel is closed, so a spin alone uses none of the key's allowance.
+    if (!youtubeKey || !reviewsOpen) {
+      setChannel(null)
+      return
+    }
+    let current = true
+    setChannel('loading')
+    void loadChannel(reviewer, youtubeKey).then((load) => {
+      if (current) setChannel(load)
+    })
+    return () => {
+      current = false
+    }
+  }, [reviewer, youtubeKey, reviewsOpen])
+
+  const videos = channel && channel !== 'loading' && channel.kind === 'ready' ? channel.videos : null
+  const brandOf = useMemo(() => new Map(all.map((p) => [p.name, p.brand])), [all])
+
+  // Play a video only when its title names the chosen place. A place with no such video gets none.
+  useEffect(() => {
     if (!youtubeKey || !reviewPlace || !reviewsOpen) {
       setReview(null)
       return
     }
+    if (channel === null || channel === 'loading') {
+      setReview('loading')
+      return
+    }
+    if (channel.kind !== 'ready') {
+      setReview(channel)
+      return
+    }
+    const matches = reviewsOf(channel.videos, reviewPlace, brandOf.get(reviewPlace))
+    if (matches.length === 0) {
+      setReview({ kind: 'none' })
+      return
+    }
     let current = true
     setReview('loading')
-    void findReview(reviewer, reviewPlace, youtubeKey).then((found) => {
+    void pickReview(matches, youtubeKey).then((found) => {
       if (current) setReview(found)
     })
     return () => {
       current = false
     }
-  }, [reviewer, reviewPlace, youtubeKey, reviewsOpen])
+  }, [channel, reviewPlace, youtubeKey, reviewsOpen, brandOf])
 
   useEffect(() => {
     if (!say) return
@@ -418,7 +452,14 @@ export default function App() {
     }
   }, [reviewsOpen])
   const onWebAddress = window.location.protocol === 'https:' || window.location.protocol === 'http:'
-  const reviewPlaces = wheel.map((p) => p.name).filter((name) => name !== lastPick)
+  // With a key, the list offers only the places this channel has a video about.
+  const reviewPlaces = useMemo(() => {
+    const names = [...new Set(wheel.map((p) => p.name))].filter((name) => name !== lastPick)
+    if (!youtubeKey) return names
+    if (!videos) return []
+    return names.filter((name) => reviewsOf(videos, name, brandOf.get(name)).length > 0)
+  }, [wheel, lastPick, youtubeKey, videos, brandOf])
+  const reviewFound = review !== null && review !== 'loading' && review.kind === 'found'
 
   return (
     <div className="app">
@@ -635,7 +676,11 @@ export default function App() {
         </div>
         <Toggle label="Wayne mode" value={settings.wayneMode} onChange={(v) => update({ wayneMode: v })} />
         {!youtubeKey ? null : !reviewPlace ? (
-          <p className="reviews-note">Make a pick, or tap a place below, to play a review here.</p>
+          <p className="reviews-note">
+            {reviewPlaces.length > 0
+              ? 'Make a pick, or tap a place below, to play a review here.'
+              : 'Make a pick to see whether this channel has a review of it.'}
+          </p>
         ) : review === 'loading' || review === null ? (
           <p className="reviews-note" aria-live="polite">Looking for a review of {reviewPlace}.</p>
         ) : review.kind === 'found' ? (
@@ -662,14 +707,16 @@ export default function App() {
             {review.kind === 'none'
               ? `No review of ${reviewPlace} on this channel.`
               : review.kind === 'refused'
-                ? 'YouTube turned the key down, or its daily allowance is used up. Check the key in Settings.'
+                ? 'YouTube turned the request down, or the daily allowance is used up. Try again tomorrow.'
                 : 'YouTube could not be reached. Try again in a moment.'}
           </p>
         )}
-        {youtubeKey && reviewPlace ? (
+        {youtubeKey ? (
+          reviewPlace && reviewFound && (
           <a className="reviews-pick" href={reviewSearchUrl(reviewer, reviewPlace)} target="_blank" rel="noopener noreferrer">
             More Reviews on YouTube
           </a>
+          )
         ) : (
           lastPick && (
             <a className="reviews-pick" href={reviewSearchUrl(reviewer, lastPick)} target="_blank" rel="noopener noreferrer">

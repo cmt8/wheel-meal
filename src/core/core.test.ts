@@ -9,7 +9,7 @@ import { boardFor, dealBoard, dropPath, PLINKO_SLOTS, slotLines, slotOfColumn } 
 import { THEMES } from './types'
 import { karaSvg, OUTFITS, type OutfitId } from '../kara/kara'
 import { newestVideosUrl, REVIEWERS, reviewerLine, reviewSearchUrl } from './reviews'
-import { buildSearchUrl, parseSearch, playerUrl } from './youtube'
+import { buildDetailsUrl, buildUploadsUrl, choosePlayable, durationSeconds, parseDetails, parseUploads, playerUrl, reviewsOf, reviewTerms, uploadsPlaylistId, type ChannelVideo } from './youtube'
 import { containsTerm, normalize } from './text'
 import { WHEEL_MAX, wheelCount } from './storage'
 import { indexAtPointer, pickWinner, QUICK_WEIGHT, sample, sampleWeighted, targetRotation, ticksCrossed } from './wheel'
@@ -247,22 +247,90 @@ describe('wheel', () => {
     expect(reviewSearchUrl(REVIEWERS.wayne, 'Mom & Pop Diner')).toBe('https://www.youtube.com/@DangItsWayne/search?query=Mom%20%26%20Pop%20Diner')
     expect(newestVideosUrl(REVIEWERS.wayne)).toBe('https://www.youtube.com/@DangItsWayne/videos')
   })
-  it('asks YouTube for one video about a place on the right channel', () => {
-    const url = new URL(buildSearchUrl(REVIEWERS.wayne.channelId, ' Taco Bell ', ' abc '))
-    expect(url.origin + url.pathname).toBe('https://www.googleapis.com/youtube/v3/search')
-    expect(url.searchParams.get('channelId')).toBe('UC6h9CDGqxtBCVm3q6dqF9XA')
-    expect(url.searchParams.get('q')).toBe('Taco Bell')
-    expect(url.searchParams.get('type')).toBe('video')
-    expect(url.searchParams.get('maxResults')).toBe('1')
+  it('reads the channel\'s own list of uploads, a page at a time', () => {
+    const url = new URL(buildUploadsUrl(REVIEWERS.wayne.channelId, ' abc ', 'NEXT'))
+    expect(url.origin + url.pathname).toBe('https://www.googleapis.com/youtube/v3/playlistItems')
+    expect(url.searchParams.get('playlistId')).toBe('UU6h9CDGqxtBCVm3q6dqF9XA')
+    expect(url.searchParams.get('maxResults')).toBe('50')
+    expect(url.searchParams.get('pageToken')).toBe('NEXT')
     expect(url.searchParams.get('key')).toBe('abc')
-    expect(REVIEWERS.reviewbrah.channelId).toBe('UCeR0n8d3ShTn_yrMhpwyE1Q')
-  })
-  it('reads the search answer', () => {
-    const body = { items: [{ id: { videoId: 'bad' } }, { id: { videoId: 'abcDEF_-123' }, snippet: { title: 'Wendy&#39;s &amp; Fries' } }] }
-    expect(parseSearch(body)).toEqual({ id: 'abcDEF_-123', title: "Wendy's & Fries" })
-    expect(parseSearch({ items: [] })).toBeNull()
-    expect(parseSearch({ error: { code: 403 } })).toBeNull()
+    expect(new URL(buildUploadsUrl(REVIEWERS.reviewbrah.channelId, 'abc')).searchParams.has('pageToken')).toBe(false)
+    expect(uploadsPlaylistId(REVIEWERS.reviewbrah.channelId)).toBe('UUeR0n8d3ShTn_yrMhpwyE1Q')
+    const page = {
+      nextPageToken: 'P2',
+      items: [
+        { snippet: { title: 'bad id', resourceId: { videoId: 'bad' } } },
+        { snippet: { title: " Wendy's & Fries ", resourceId: { videoId: 'abcDEF_-123' } } },
+        { snippet: { title: '', resourceId: { videoId: 'abcDEF_-124' } } },
+      ],
+    }
+    expect(parseUploads(page)).toEqual({ videos: [{ id: 'abcDEF_-123', title: "Wendy's & Fries" }], next: 'P2' })
+    expect(parseUploads({ items: [] })).toEqual({ videos: [], next: null })
+    expect(parseUploads({ error: { code: 403 } })).toEqual({ videos: [], next: null })
     expect(playerUrl('abcDEF_-123')).toBe('https://www.youtube-nocookie.com/embed/abcDEF_-123')
+  })
+  it('never matches a video to a place its title does not name', () => {
+    const titles = [
+      'Domino\'s NEW "Domino" Review!',
+      'Wienerschnitzel Is UNDERRATED 🔥',
+      'Taco Bell Cantina Chicken Menu Review',
+      'Trying Every Taco Bell Value Item',
+      'Warehouse Pie Slice Review',
+      'The Spiciest Jalapeno Burger',
+      'Pizza Pals Garlic Chicken Pizza Review',
+      'Springfield Food Tour',
+      "Carl's Jr. Vs Hardee's",
+    ]
+    const videos: ChannelVideo[] = titles.map((title, i) => ({ id: 'video' + String(i).padStart(6, '0'), title, norm: normalize(title) }))
+    const of = (name: string, brand?: string) => reviewsOf(videos, name, brand).map((v) => v.title)
+    // Names made only of common words have no video, so they get none.
+    expect(of('The Pie Slice')).toEqual([])
+    expect(of('Hot Noodles')).toEqual([])
+    // Names made of common words, one-word names and branch numbers show nothing either.
+    expect(of('Golden Wok')).toEqual([])
+    expect(of('Peppers 2')).toEqual([])
+    expect(of('Springfield')).toEqual([])
+    expect(of('Brewbarn')).toEqual([])
+    expect(of("Mom & Pop's Diner")).toEqual([])
+    // A chain is matched by its own name, and a title that says "review" comes first.
+    expect(of("Domino's")).toEqual(['Domino\'s NEW "Domino" Review!'])
+    expect(of("Domino's Pizza", "Domino's")).toEqual(['Domino\'s NEW "Domino" Review!'])
+    expect(of('Wienerschnitzel')).toEqual(['Wienerschnitzel Is UNDERRATED 🔥'])
+    expect(of('Taco Bell')).toEqual(['Taco Bell Cantina Chicken Menu Review', 'Trying Every Taco Bell Value Item'])
+    expect(of("Carl's Jr.")).toEqual(["Carl's Jr. Vs Hardee's"])
+    expect(of("Hardee's")).toEqual(["Carl's Jr. Vs Hardee's"])
+    expect(of('Del Taco')).toEqual([])
+    // A place the app does not know as a chain needs its whole name in the title.
+    expect(of('Pizza Pals')).toEqual(['Pizza Pals Garlic Chicken Pizza Review'])
+    expect(of('Pizza Pal')).toEqual(['Pizza Pals Garlic Chicken Pizza Review'])
+    expect(of('Pizza Palace')).toEqual([])
+    expect(reviewTerms('The Pie Slice')).toEqual([])
+    expect(reviewTerms('Chili\'s Grill & Bar', "Chili's")).toEqual(['chilis'])
+    expect(reviewTerms('Taco Bell #2')).toEqual(['taco bell'])
+    expect(reviewTerms('Harbor Street Tacos Restaurant')).toEqual(['harbor street tacos'])
+  })
+  it('plays only a video that other sites may play, and a full-length one first', () => {
+    const body = {
+      items: [
+        { id: 'a', status: { embeddable: true, privacyStatus: 'public' }, contentDetails: { duration: 'PT45S' } },
+        { id: 'b', status: { embeddable: false, privacyStatus: 'public' }, contentDetails: { duration: 'PT12M3S' } },
+        { id: 'c', status: { embeddable: true, privacyStatus: 'public' }, contentDetails: { duration: 'PT1H2M3S' } },
+        { id: 'd', status: { embeddable: true, privacyStatus: 'private' }, contentDetails: { duration: 'PT9M' } },
+      ],
+    }
+    const details = parseDetails(body)
+    expect(details.a).toEqual({ playable: true, seconds: 45 })
+    expect(details.b).toEqual({ playable: false, seconds: 723 })
+    expect(details.c).toEqual({ playable: true, seconds: 3723 })
+    expect(durationSeconds('nonsense')).toBe(0)
+    const v = (id: string) => ({ id, title: id })
+    expect(choosePlayable([v('a'), v('b'), v('c'), v('d')], details)?.id).toBe('c')
+    expect(choosePlayable([v('a'), v('b'), v('d')], details)?.id).toBe('a')
+    expect(choosePlayable([v('b'), v('d'), v('missing')], details)).toBeNull()
+    const url = new URL(buildDetailsUrl(['a', 'b'], ' abc '))
+    expect(url.origin + url.pathname).toBe('https://www.googleapis.com/youtube/v3/videos')
+    expect(url.searchParams.get('id')).toBe('a,b')
+    expect(url.searchParams.get('key')).toBe('abc')
   })
 })
 

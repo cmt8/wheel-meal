@@ -29,7 +29,6 @@ const elements = SAMPLE.map(([name, cuisine, lat, lon, hours], i) => ({
 
 const browser = await pw.launch({ executablePath: await chromium.executablePath(), args: chromium.args, headless: true })
 const errors = []
-const searches = []
 try {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })
   await ctx.route(/^https?:\/\//, (route) => {
@@ -37,12 +36,7 @@ try {
     const json = (body) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) })
     if (url.includes('zippopotam')) return json({ places: [{ 'place name': 'Litchfield', 'state abbreviation': 'IL', latitude: '39.1638', longitude: '-89.7674' }] })
     if (url.includes('/interpreter')) return json({ elements })
-    // YouTube's search, answered with one made-up video per place so the key path can be walked.
-    if (url.startsWith('https://www.googleapis.com/youtube/v3/search')) {
-      const q = new URL(url)
-      searches.push(q.searchParams.get('channelId') + ' ' + q.searchParams.get('q'))
-      return json({ items: [{ id: { videoId: 'TESTvideo01' }, snippet: { title: 'Sample review of ' + q.searchParams.get('q') } }] })
-    }
+    // Opened as a file the app has no key, so it must not ask YouTube's API anything.
     errors.push('unexpected request: ' + url)
     return route.abort()
   })
@@ -301,7 +295,7 @@ try {
     await ctx3.route(/^https?:\/\//, (route) => {
       const url = route.request().url()
       if (url.includes('/interpreter')) return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ elements }) })
-      if (url.startsWith('https://www.googleapis.com/youtube/v3/search')) return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ items: [{ id: { videoId: 'TESTvideo01' }, snippet: { title: 'Sample review' } }] }) })
+      if (url.includes('googleapis.com/youtube')) errors.push('YouTube was asked without a key')
       if (url.includes('youtube')) return route.abort()
       errors.push('unexpected request: ' + url)
       return route.abort()

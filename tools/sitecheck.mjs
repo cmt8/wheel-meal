@@ -25,16 +25,29 @@ try {
       if (url.includes('/interpreter')) {
         const host = new URL(url).host
         asked.push(host + ' ' + route.request().method())
-        if (mode === 'sitekey') return json({ elements: [{ type: 'node', id: 1, lat: 39.17, lon: -89.767, tags: { amenity: 'fast_food', name: 'Taco Bell', brand: 'Taco Bell', cuisine: 'mexican' } }, { type: 'node', id: 2, lat: 39.171, lon: -89.767, tags: { amenity: 'fast_food', name: 'Subway', brand: 'Subway', cuisine: 'sandwich' } }] })
+        if (mode === 'sitekey') return json({ elements: [{ type: 'node', id: 1, lat: 39.17, lon: -89.767, tags: { amenity: 'fast_food', name: 'Taco Bell', brand: 'Taco Bell', cuisine: 'mexican' } }, { type: 'node', id: 2, lat: 39.171, lon: -89.767, tags: { amenity: 'fast_food', name: 'Corner Teriyaki', cuisine: 'japanese' } }] })
         if (host.includes('private.coffee')) return json({}, 504)
         if (host.includes('dresel')) return route.abort('failed')
         return json({ elements: [], remark: 'runtime error: Query timed out in "query" at line 3 after 21 seconds.' })
       }
-      if (url.startsWith('https://www.googleapis.com/youtube/v3/search')) {
+      // The channel's list of uploads, in two pages. Only two titles name Taco Bell, and the first
+      // of those is a short clip. Nothing names Corner Teriyaki, though one title is about teriyaki.
+      if (url.startsWith('https://www.googleapis.com/youtube/v3/playlistItems')) {
         const q = new URL(url)
-        searches.push(q.searchParams.get('key') + ' ' + q.searchParams.get('q'))
-        return json({ items: [{ id: { videoId: 'TESTvideo01' }, snippet: { title: 'Sample review' } }] })
+        searches.push('list ' + q.searchParams.get('key') + ' ' + q.searchParams.get('playlistId') + ' ' + (q.searchParams.get('pageToken') ?? 'first'))
+        const item = (videoId, title) => ({ snippet: { title, resourceId: { videoId } } })
+        if (!q.searchParams.get('pageToken')) {
+          return json({ nextPageToken: 'PAGE2', items: [item('TESTvideo03', 'Sample Pizza Chain Review'), item('TESTvideo02', 'Taco Bell Review in 30 Seconds'), item('TESTvideo04', 'The Best Teriyaki Bowl')] })
+        }
+        return json({ items: [item('TESTvideo05', 'Sample Hot Dog Stand Is Underrated'), item('TESTvideo01', 'Taco Bell Sample Menu Review')] })
       }
+      if (url.startsWith('https://www.googleapis.com/youtube/v3/videos')) {
+        const q = new URL(url)
+        searches.push('details ' + q.searchParams.get('key') + ' ' + q.searchParams.get('id'))
+        const lengths = { TESTvideo01: 'PT11M5S', TESTvideo02: 'PT30S' }
+        return json({ items: q.searchParams.get('id').split(',').map((id) => ({ id, status: { embeddable: true, privacyStatus: 'public' }, contentDetails: { duration: lengths[id] ?? 'PT8M' } })) })
+      }
+      if (url.startsWith('https://www.googleapis.com/youtube/v3/')) problems.push('an unexpected YouTube request: ' + url.split('?')[0])
       if (url.includes('youtube-nocookie.com/embed/')) return route.fulfill({ status: 200, contentType: 'text/html', body: '<body>player stand-in</body>' })
       problems.push('unexpected request: ' + url)
       return route.abort()
@@ -42,6 +55,8 @@ try {
     const page = await ctx.newPage()
     page.on('pageerror', (e) => problems.push('pageerror: ' + e.message))
     await page.goto(base)
+    // An answer kept by the earlier search-based lookup, which the new lookup should clear away.
+    await page.evaluate(() => localStorage.setItem('wheel-meal:reviews:v1', '{"old":{"at":1,"video":null}}'))
     await page.evaluate(() => document.fonts.ready)
     await page.getByLabel('Zip code').fill('62056')
     await page.getByRole('button', { name: 'Search' }).click()
@@ -60,18 +75,59 @@ try {
       await page.getByText('The wheel picked').waitFor({ timeout: 20000 })
       const pick = await page.locator('.pick-name').innerText()
       await page.waitForTimeout(500)
-      // A spin alone asks YouTube nothing: the search waits until the reviews panel is opened.
-      if (searches.length) problems.push('a search ran while the reviews panel was closed')
-      await page.getByRole('button', { name: "Reviewbrah's Review", exact: true }).click()
-      await page.getByText('Review of ' + pick).waitFor({ timeout: 10000 })
-      await page.locator('.reviews-player iframe').waitFor({ timeout: 5000 })
-      console.log('searches:', JSON.stringify(searches))
-      if (searches[0] !== 'STANDIN_KEY_for_this_test_0001 ' + pick) problems.push('search did not use the site key')
+      // A spin alone asks YouTube nothing: the channel is read only once the reviews panel is opened.
+      if (searches.length) problems.push('YouTube was asked while the reviews panel was closed')
+      const KEY = 'STANDIN_KEY_for_this_test_0001'
+      const LIST = 'UUeR0n8d3ShTn_yrMhpwyE1Q'
+      // A review plays only for the place a video title names. The other place gets no video at all.
+      const checkPanel = async (place, round) => {
+        await page.getByRole('button', { name: "Reviewbrah's Review", exact: true }).click()
+        if (place === 'Taco Bell') {
+          await page.getByText('Review of Taco Bell').waitFor({ timeout: 10000 })
+          await page.locator('.reviews-player iframe').waitFor({ timeout: 5000 })
+          const playing = await page.locator('.reviews-player iframe').getAttribute('src')
+          if (!playing.endsWith('/embed/TESTvideo01')) problems.push('the player has ' + playing + ', not the full-length Taco Bell video')
+          const title = await page.locator('.reviews-video-title').innerText()
+          if (title !== 'Taco Bell Sample Menu Review') problems.push('the title under the player is "' + title + '"')
+          if ((await page.locator('.reviews-pick').count()) !== 1) problems.push('the link to more reviews is missing beside a found review')
+        } else {
+          await page.getByText('No review of ' + place + ' on this channel.').waitFor({ timeout: 10000 })
+          if (await page.locator('.reviews-player iframe').count()) problems.push('a video plays for ' + place + ', which no title names')
+          if (await page.locator('.reviews-pick').count()) problems.push('a link to more reviews shows for a place with none')
+        }
+        const chips = await page.locator('.reviews-places button').allTextContents()
+        console.log('round ' + round + ': ' + place + ', offered: ' + JSON.stringify(chips))
+        if (chips.includes('Corner Teriyaki')) problems.push('a place with no review is offered in the list')
+        if (round === 1 && place !== 'Taco Bell' && !chips.includes('Taco Bell')) problems.push('Taco Bell has a review but is not offered')
+        await page.waitForTimeout(500)
+        await page.screenshot({ path: path.join(outDir, 'review-panel-' + (place === 'Taco Bell' ? 'with-player' : 'no-review') + '.png') })
+        if (round === 1 && place !== 'Taco Bell') {
+          await page.locator('.reviews-places button', { hasText: 'Taco Bell' }).click()
+          await page.getByText('Review of Taco Bell').waitFor({ timeout: 10000 })
+          await page.locator('.reviews-player iframe').waitFor({ timeout: 5000 })
+        }
+        await page.getByRole('button', { name: 'Close reviews' }).click()
+        await page.waitForTimeout(500)
+        if (await page.locator('.reviews-player iframe').count()) problems.push('the player is still loaded after the panel closed')
+      }
+      await checkPanel(pick, 1)
+      console.log('asked YouTube:', JSON.stringify(searches))
+      const wantList = ['list ' + KEY + ' ' + LIST + ' first', 'list ' + KEY + ' ' + LIST + ' PAGE2']
+      if (JSON.stringify(searches.slice(0, 2)) !== JSON.stringify(wantList)) problems.push('the channel list was not read with the site key, page by page')
+      // The other place comes next. The channel list is kept, so it is not read a second time.
+      await page.getByRole('button', { name: 'Spin Again' }).click()
+      await page.getByText('The wheel picked').waitFor({ timeout: 20000 })
+      const second = await page.locator('.pick-name').innerText()
+      if (second === pick) problems.push('Spin Again picked the same place')
       await page.waitForTimeout(500)
-      await page.screenshot({ path: path.join(outDir, 'review-panel-with-player.png') })
-      await page.getByRole('button', { name: 'Close reviews' }).click()
-      await page.waitForTimeout(500)
-      if (await page.locator('.reviews-player iframe').count()) problems.push('the player is still loaded after the panel closed')
+      await checkPanel(second, 2)
+      const lists = searches.filter((line) => line.startsWith('list '))
+      const details = searches.filter((line) => line.startsWith('details '))
+      if (lists.length !== 2) problems.push('the channel list was read ' + lists.length + ' times in pages, not 2')
+      if (details.length !== 1 || details[0] !== 'details ' + KEY + ' TESTvideo02,TESTvideo01') problems.push('the playable check asked: ' + JSON.stringify(details))
+      const stored = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('wheel-meal:')))
+      console.log('stored:', JSON.stringify(stored))
+      if (stored.includes('wheel-meal:reviews:v1')) problems.push('answers from the old search lookup are still stored')
     }
     await ctx.close()
   }

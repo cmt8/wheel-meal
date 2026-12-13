@@ -74,11 +74,20 @@ The reviews panel covers two channels: Reviewbrah is TheReportOfTheWeek
 
 - With no key, it links to each channel's own search on YouTube for the pick and for the places
   on the wheel.
-- With a YouTube Data API key in `config.json`, it finds the channel's video about the pick
-  and plays it in the panel. A page cannot search a channel's videos by itself; YouTube's
-  search needs a key. The key is sent only to `www.googleapis.com`. Google's getting-started
-  page gives a new project about 100 searches a day by default, so a search runs only while the
-  panel is open and answers are kept for a week.
+- With a YouTube Data API key in `config.json`, it plays the channel's video about the pick in
+  the panel, and only when a video is known to be about that place. The app reads the titles of
+  every video on the channel (the channel's uploads list, kept for a week) and plays one only
+  when its title names the place's chain as whole words: "Taco Bell" for a Taco Bell, and so
+  on. A place the app and the map do not know as a chain needs its whole name in the title,
+  and a name of one word or of common words only ("The Pie Slice", "Golden Wok") never
+  matches. It does not ask YouTube's search for the place, because search always answers with
+  some video, related or not. A place with no matching title shows "No review of ... on this
+  channel." and no video, and the list of other places offers only those with a review.
+  The rules are in `src/core/youtube.ts`.
+- Of the matching videos it plays one that other sites are allowed to play, a full-length one
+  before a short clip. The key is sent only to `www.googleapis.com`. Reading a channel's list
+  costs about one unit of the key's daily allowance for every 50 videos, and it is read only
+  while the panel is open.
 - The player needs the app opened from a web address (see "Open it").
 
 ### A key for every visitor
@@ -88,7 +97,7 @@ nobody has to type one. Put the key between the quotes on the `youtubeKey` line.
 the file each time it opens, so a change needs no rebuild. It is the only place a key can go;
 Settings has no key box. The file is public, so restrict the key in Google Cloud to the site's address
 (as a website restriction) and to the YouTube Data API, and remember that every visitor draws
-on the same daily search limit.
+on the same daily allowance.
 
 ## Change it
 
@@ -103,7 +112,7 @@ screenshots; `tools/sitecheck.mjs` checks the failed-lookup screen and `config.j
 ## Not yet tried on a real device
 
 Location on a phone, the feel of the vibration and the Safari background fix have not
-been tried on a real device. The map lookup and the YouTube search and player have been tried
+been tried on a real device. The map lookup and the YouTube lookup and player have been tried
 on the live page in a desktop-class browser.
 
 ## Credits
