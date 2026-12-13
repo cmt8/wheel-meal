@@ -1,5 +1,6 @@
-/* Wheel Meal. Two modes: Anime (the default) and Zen. Everything else follows from the
-   variables set on <html data-theme="...">. */
+/* Wheel Meal. Two page designs, set on <html data-theme="...">: "anime" (Kara, the logo, cel
+   paint) and "zen" (the plain Minimal theme). Each theme is a skin, set on <html data-skin="...">,
+   that repaints the variables of its design. */
 
 @font-face {
   font-family: 'Mochiy Pop One';
@@ -24,15 +25,21 @@
   font-display: swap;
 }
 @font-face {
-  font-family: 'Shippori Mincho B1';
-  font-weight: 400;
-  src: url('./assets/fonts/ShipporiMinchoB1-Regular.subset.ttf') format('truetype');
+  font-family: 'Jost';
+  font-weight: 300;
+  src: url('./assets/fonts/jost-latin-300-normal.woff2') format('woff2');
   font-display: swap;
 }
 @font-face {
-  font-family: 'Shippori Mincho B1';
+  font-family: 'Jost';
+  font-weight: 400;
+  src: url('./assets/fonts/jost-latin-400-normal.woff2') format('woff2');
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Jost';
   font-weight: 500;
-  src: url('./assets/fonts/ShipporiMinchoB1-Medium.subset.ttf') format('truetype');
+  src: url('./assets/fonts/jost-latin-500-normal.woff2') format('woff2');
   font-display: swap;
 }
 
@@ -61,19 +68,64 @@ html[data-theme='anime'] {
   --lemon: #ffd23c;
   --mint: #7fe0c8;
   --display: 'Dela Gothic One', 'Mochiy Pop One', 'Zen Maru Gothic', system-ui, sans-serif;
+  /* Everything below is what a theme may repaint. These values are the Classic theme. */
+  --line: var(--ink);
+  --shade: var(--ink);
+  --bw: 3px;
+  --bw2: 2.5px;
+  --page: linear-gradient(180deg, #8d97ee 0%, #b7a2ee 30%, #f0a8d2 62%, #ffc9b0 84%, #ffe3ad 100%);
+  --scan: rgba(27, 23, 64, 0.05);
+  --placeholder: #9189b5;
+  --backdrop: rgba(27, 23, 64, 0.58);
+  --on-bg: var(--lemon);
+  --on-text: var(--ink);
+  --logo-fill: linear-gradient(180deg, #fff7c2 8%, #ffd23c 40%, #ff8c3a 60%, #f2508f 92%);
+  --logo-key: var(--card);
+  --logo-back: var(--ink);
+  --logo-shadow: var(--ink);
+  --kana-bg: var(--ink);
+  --kana-text: var(--card);
+  --box: linear-gradient(180deg, #332b8a, var(--navy) 55%, #1d1856);
+  --box-edge: #9aa3f5;
+  --box-text: var(--card);
+  --box-name: var(--lemon);
+  --box-soft: #c3c8ff;
+  --box-warn: #ff9fc2;
+  --tab-bg: var(--pink);
+  --tab-text: var(--card);
+  --primary: linear-gradient(180deg, #ffe88a 0%, var(--lemon) 46%, #ffa23a 100%);
+  --primary-text: var(--ink);
+  --spin: linear-gradient(180deg, #ff8fba 0%, var(--pink) 48%, #c42d76 100%);
+  --spin-text: var(--card);
+  --spin-stroke: var(--ink);
+  --fx-a: var(--card);
+  --fx-b: var(--lemon);
+  --fx-c: var(--pink);
+  --w1: #f2508f;
+  --w2: #ffd23c;
+  --w3: #38b6e6;
+  --w4: #fff6e0;
+  --w5: #5fd6bc;
+  --w6: #9c7cec;
+  --wheel-ink: #1b1740;
+  --wheel-base: #1b1740;
+  --wheel-rim: #fff6e0;
+  --wheel-dot: #ffd23c;
+  --wheel-hub: #fff6e0;
+  --wheel-text: #1b1740;
   --body: 'Zen Maru Gothic', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
 html[data-theme='zen'] {
-  --bg: #f3eee3;
-  --ink: #1f1d1a;
-  --soft: #7b756a;
-  --card: #f7f3ea;
-  --moss: #6b7a5a;
-  --seal: #c0392b;
-  --line: rgba(31, 29, 26, 0.28);
-  --display: 'Shippori Mincho B1', 'Iowan Old Style', Georgia, serif;
-  --body: 'Shippori Mincho B1', 'Iowan Old Style', Georgia, serif;
+  /* Minimal: one grey-white, one near-black, hairlines, and nothing drawn that isn't needed. */
+  --bg: #f5f5f2;
+  --ink: #1a1a1a;
+  --soft: #77777a;
+  --card: #fbfbf9;
+  --warn: #a8554a;
+  --line: rgba(26, 26, 26, 0.2);
+  --display: 'Jost', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --body: 'Jost', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
 }
 
 body {
@@ -112,7 +164,7 @@ ul {
   padding: 0;
 }
 :focus-visible {
-  outline: 3px solid var(--sky, var(--seal));
+  outline: 3px solid var(--sky, var(--ink));
   outline-offset: 2px;
 }
 
@@ -234,7 +286,7 @@ ul {
 .wheel-label {
   font-family: var(--body);
   font-weight: 700;
-  fill: var(--ink);
+  fill: var(--wheel-text, var(--ink));
 }
 .wheel-pointer {
   transform-box: fill-box;
@@ -457,28 +509,11 @@ html[data-theme='anime'] .wordmark {
   letter-spacing: 0.01em;
   padding: 4px 2px 6px 4px;
 }
-html[data-theme='anime'] .mode-switch {
-  display: flex;
-  border: 2.5px solid var(--ink);
-  border-radius: 999px;
-  background: #fff;
-  overflow: hidden;
-  box-shadow: 0 3px 0 var(--ink);
-}
-html[data-theme='anime'] .mode-switch button {
-  padding: 6px 11px;
-  font-weight: 700;
-  font-size: 13.5px;
-}
-html[data-theme='anime'] .mode-switch .on {
-  background: var(--pink);
-  color: #fff;
-}
 html[data-theme='anime'] .icon-btn {
-  border: 2.5px solid var(--ink);
+  border: var(--bw2) solid var(--line);
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 3px 0 var(--ink);
+  background: var(--card);
+  box-shadow: 0 3px 0 var(--shade);
 }
 html[data-theme='anime'] .sheet .icon-btn {
   width: 32px;
@@ -487,8 +522,8 @@ html[data-theme='anime'] .sheet .icon-btn {
 }
 html[data-theme='anime'] .location {
   padding: 8px 10px 8px 12px;
-  background: #fff;
-  border: 2.5px solid var(--ink);
+  background: var(--card);
+  border: var(--bw2) solid var(--line);
   border-radius: 14px;
   font-weight: 700;
 }
@@ -500,17 +535,17 @@ html[data-theme='anime'] .location-radius {
   padding: 2px 9px;
   border-radius: 999px;
   background: var(--sky-soft);
-  border: 2px solid var(--ink);
+  border: 2px solid var(--line);
   font-size: 12.5px;
   flex: none;
 }
 html[data-theme='anime'] .filter input,
 html[data-theme='anime'] .zip input {
   padding: 12px 42px 12px 14px;
-  background: #fff;
-  border: 2.5px solid var(--ink);
+  background: var(--card);
+  border: var(--bw2) solid var(--line);
   border-radius: 14px;
-  box-shadow: 0 3px 0 var(--ink);
+  box-shadow: 0 3px 0 var(--shade);
   font-weight: 500;
 }
 html[data-theme='anime'] .zip input {
@@ -525,7 +560,7 @@ html[data-theme='anime'] input::placeholder {
 }
 html[data-theme='anime'] .chip {
   padding: 4px 10px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--line);
   border-radius: 999px;
   font-weight: 700;
   font-size: 13px;
@@ -550,8 +585,8 @@ html[data-theme='anime'] .kara {
 html[data-theme='anime'] .status {
   position: relative;
   padding: 9px 12px;
-  background: #fff;
-  border: 2.5px solid var(--ink);
+  background: var(--card);
+  border: var(--bw2) solid var(--line);
   border-radius: 16px;
   font-weight: 700;
   font-size: 14.5px;
@@ -563,17 +598,17 @@ html[data-theme='anime'] .status::before {
   bottom: 12px;
   width: 13px;
   height: 13px;
-  background: #fff;
-  border-left: 2.5px solid var(--ink);
-  border-bottom: 2.5px solid var(--ink);
+  background: var(--card);
+  border-left: var(--bw2) solid var(--line);
+  border-bottom: var(--bw2) solid var(--line);
   transform: rotate(45deg);
 }
 html[data-theme='anime'] .primary {
   padding: 11px 22px;
   background: var(--lemon);
-  border: 3px solid var(--ink);
+  border: var(--bw) solid var(--line);
   border-radius: 999px;
-  box-shadow: 0 5px 0 var(--ink);
+  box-shadow: 0 5px 0 var(--shade);
   font-family: var(--display);
   font-size: 18px;
   color: var(--ink);
@@ -592,7 +627,7 @@ html[data-theme='anime'] .primary.spin {
 html[data-theme='anime'] .primary:active:not(:disabled),
 html[data-theme='anime'] .secondary:active:not(:disabled) {
   transform: translateY(4px);
-  box-shadow: 0 1px 0 var(--ink);
+  box-shadow: 0 1px 0 var(--shade);
 }
 html[data-theme='anime'] .primary:disabled,
 html[data-theme='anime'] .secondary:disabled {
@@ -602,10 +637,10 @@ html[data-theme='anime'] .secondary:disabled {
 html[data-theme='anime'] .secondary,
 html[data-theme='anime'] .result-links a {
   padding: 9px 16px;
-  background: #fff;
-  border: 2.5px solid var(--ink);
+  background: var(--card);
+  border: var(--bw2) solid var(--line);
   border-radius: 999px;
-  box-shadow: 0 3px 0 var(--ink);
+  box-shadow: 0 3px 0 var(--shade);
   font-weight: 700;
   font-size: 14.5px;
   text-decoration: none;
@@ -616,7 +651,7 @@ html[data-theme='anime'] .backdrop {
 }
 html[data-theme='anime'] .sheet,
 html[data-theme='anime'] .result {
-  border: 3px solid var(--ink);
+  border: var(--bw) solid var(--line);
   border-bottom: 0;
   border-radius: 28px 28px 0 0;
   animation: rise 0.3s cubic-bezier(0.2, 1.25, 0.4, 1);
@@ -663,7 +698,7 @@ html[data-theme='anime'] .result-meta {
 }
 html[data-theme='anime'] .result-meta span {
   padding: 3px 10px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--line);
   border-radius: 999px;
   font-weight: 700;
   font-size: 12.5px;
@@ -680,21 +715,22 @@ html[data-theme='anime'] .result .primary.link {
   margin-top: 4px;
 }
 html[data-theme='anime'] .segmented {
-  border: 2.5px solid var(--ink);
+  border: var(--bw2) solid var(--line);
   border-radius: 14px;
   overflow: hidden;
-  background: #fff;
+  background: var(--card);
 }
 html[data-theme='anime'] .segmented button + button {
-  border-left: 2px solid var(--ink);
+  border-left: 2px solid var(--line);
 }
 html[data-theme='anime'] .segmented .on {
-  background: var(--lemon);
+  background: var(--on-bg);
+  color: var(--on-text);
 }
 html[data-theme='anime'] .switch {
-  border: 2.5px solid var(--ink);
+  border: var(--bw2) solid var(--line);
   border-radius: 999px;
-  background: #fff;
+  background: var(--card);
 }
 html[data-theme='anime'] .switch::after {
   background: var(--ink);
@@ -704,7 +740,7 @@ html[data-theme='anime'] .switch.on {
 }
 html[data-theme='anime'] .issue {
   padding: 8px 12px;
-  border: 2px solid var(--ink);
+  border: 2px solid var(--line);
   border-radius: 12px;
   background: var(--pink-soft);
   font-weight: 700;
@@ -712,35 +748,14 @@ html[data-theme='anime'] .issue {
 
 /* ---------- Zen mode ---------- */
 
-html[data-theme='zen'] body {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9 .35' numOctaves='2' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 .12 0 0 0 0 .11 0 0 0 0 .1 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
-}
 html[data-theme='zen'] .app {
   gap: 12px;
 }
 html[data-theme='zen'] .wordmark {
-  font-size: 22px;
-  font-weight: 500;
-  letter-spacing: 0.16em;
-}
-html[data-theme='zen'] .wordmark-seal {
-  width: 26px;
-  height: 26px;
-}
-html[data-theme='zen'] .mode-switch {
-  display: flex;
-  gap: 12px;
-  font-size: 14px;
-  letter-spacing: 0.08em;
-}
-html[data-theme='zen'] .mode-switch button {
-  padding: 6px 0 3px;
-  color: var(--soft);
-  border-bottom: 1px solid transparent;
-}
-html[data-theme='zen'] .mode-switch .on {
-  color: var(--ink);
-  border-bottom-color: var(--seal);
+  font-size: 19px;
+  font-weight: 400;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
 }
 html[data-theme='zen'] .location {
   padding: 8px 0;
@@ -748,7 +763,7 @@ html[data-theme='zen'] .location {
   letter-spacing: 0.04em;
 }
 html[data-theme='zen'] .location svg {
-  color: var(--moss);
+  color: var(--soft);
   flex: none;
 }
 html[data-theme='zen'] .location-radius {
@@ -766,7 +781,7 @@ html[data-theme='zen'] .zip input {
   letter-spacing: 0.03em;
 }
 html[data-theme='zen'] input::placeholder {
-  color: #a39c8f;
+  color: #a6a6a8;
 }
 html[data-theme='zen'] .chip {
   padding: 3px 9px;
@@ -776,15 +791,15 @@ html[data-theme='zen'] .chip {
   letter-spacing: 0.04em;
 }
 html[data-theme='zen'] .chip-include {
-  color: var(--moss);
-  border-color: var(--moss);
+  color: var(--ink);
+  border-color: var(--ink);
 }
 html[data-theme='zen'] .chip-exclude {
-  color: var(--seal);
-  border-color: var(--seal);
+  color: var(--warn);
+  border-color: var(--warn);
 }
 html[data-theme='zen'] .wheel-label {
-  font-weight: 500;
+  font-weight: 400;
   letter-spacing: 0.02em;
 }
 html[data-theme='zen'] .dock {
@@ -808,22 +823,18 @@ html[data-theme='zen'] .primary {
   padding: 12px 26px;
   background: var(--ink);
   color: var(--bg);
-  border-radius: 2px;
-  font-size: 16px;
+  border-radius: 0;
+  font-size: 15px;
+  font-weight: 400;
   letter-spacing: 0.14em;
   transition: opacity 0.2s;
 }
 html[data-theme='zen'] .primary.spin {
-  width: 92px;
-  height: 92px;
-  padding: 0;
-  border-radius: 46% 54% 50% 50% / 52% 48% 52% 48%;
-  background: var(--seal);
-  color: #fbf6ea;
-  font-size: 16px;
-  font-weight: 500;
-  letter-spacing: 0.1em;
-  box-shadow: inset 0 0 0 3px rgba(251, 246, 234, 0.22);
+  min-width: 168px;
+  padding: 14px 40px;
+  font-size: 15px;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
 }
 html[data-theme='zen'] .primary:disabled {
   opacity: 0.35;
@@ -840,7 +851,7 @@ html[data-theme='zen'] .secondary:disabled {
   opacity: 0.35;
 }
 html[data-theme='zen'] .backdrop {
-  background: rgba(31, 29, 26, 0.38);
+  background: rgba(26, 26, 26, 0.32);
   animation-duration: 0.6s;
 }
 html[data-theme='zen'] .sheet,
@@ -853,11 +864,6 @@ html[data-theme='zen'] .result {
 html[data-theme='zen'] .result {
   gap: 12px;
   padding-top: 26px;
-}
-html[data-theme='zen'] .result-seal {
-  width: 52px;
-  height: 52px;
-  align-self: center;
 }
 html[data-theme='zen'] .result-kicker {
   font-size: 14px;
@@ -878,7 +884,7 @@ html[data-theme='zen'] .result-meta span + span::before {
   margin: 0 8px;
 }
 html[data-theme='zen'] .result-meta .warn {
-  color: var(--seal);
+  color: var(--warn);
 }
 html[data-theme='zen'] .result .primary.link {
   margin-top: 6px;
@@ -918,14 +924,14 @@ html[data-theme='zen'] .switch::after {
   background: var(--ink);
 }
 html[data-theme='zen'] .switch.on {
-  background: var(--moss);
-  border-color: var(--moss);
+  background: var(--ink);
+  border-color: var(--ink);
 }
 html[data-theme='zen'] .switch.on::after {
   background: var(--bg);
 }
 html[data-theme='zen'] .issue {
-  color: var(--seal);
+  color: var(--warn);
 }
 html[data-theme='zen'] .zip {
   align-items: flex-end;
@@ -986,9 +992,9 @@ html[data-theme='zen'] .zip {
   border: 0;
 }
 html[data-theme='anime'] .reviews-player {
-  border: 2.5px solid var(--ink);
+  border: var(--bw2) solid var(--line);
   border-radius: 16px;
-  box-shadow: 0 4px 0 var(--ink);
+  box-shadow: 0 4px 0 var(--shade);
 }
 html[data-theme='zen'] .reviews-player {
   border: 1px solid var(--ink);
@@ -1005,13 +1011,14 @@ html[data-theme='zen'] .reviews-player {
 html[data-theme='anime'] .reviews-places button {
   padding: 6px 12px;
   background: var(--sky-soft);
-  border: 2px solid var(--ink);
+  border: 2px solid var(--line);
   border-radius: 999px;
   font-weight: 700;
   font-size: 13.5px;
 }
 html[data-theme='anime'] .reviews-places button.on {
-  background: var(--lemon);
+  background: var(--on-bg);
+  color: var(--on-text);
 }
 html[data-theme='zen'] .reviews-places button {
   padding: 4px 1px 2px;
@@ -1022,7 +1029,7 @@ html[data-theme='zen'] .reviews-places button {
   font-size: 15px;
 }
 html[data-theme='zen'] .reviews-places button.on {
-  border-bottom-color: var(--seal);
+  border-bottom-color: var(--ink);
 }
 html[data-theme='zen'] .reviews-video-title {
   font-weight: 500;
@@ -1039,42 +1046,43 @@ html[data-theme='zen'] .reviews-video-title {
 html[data-theme='anime'] .reviews {
   padding: 14px 14px 12px;
   background: var(--card);
-  border: 2.5px solid var(--ink);
+  border: var(--bw2) solid var(--line);
   border-radius: 22px;
-  box-shadow: 0 5px 0 var(--ink);
+  box-shadow: 0 5px 0 var(--shade);
 }
 html[data-theme='anime'] .reviews-chibi {
   margin: -8px 0 -6px -8px;
 }
 html[data-theme='anime'] .reviews-pick {
   padding: 10px 18px;
-  background: var(--lemon);
-  border: 2.5px solid var(--ink);
+  background: var(--on-bg);
+  color: var(--on-text);
+  border: var(--bw2) solid var(--line);
   border-radius: 999px;
-  box-shadow: 0 3px 0 var(--ink);
+  box-shadow: 0 3px 0 var(--shade);
   font-weight: 700;
 }
 html[data-theme='anime'] .reviews-places a {
   padding: 6px 12px;
   background: var(--sky-soft);
-  border: 2px solid var(--ink);
+  border: 2px solid var(--line);
   border-radius: 999px;
   font-weight: 700;
   font-size: 13.5px;
 }
 html[data-theme='anime'] .reviews-newest {
   padding: 8px 16px;
-  background: #fff;
-  border: 2.5px solid var(--ink);
+  background: var(--card);
+  border: var(--bw2) solid var(--line);
   border-radius: 999px;
-  box-shadow: 0 3px 0 var(--ink);
+  box-shadow: 0 3px 0 var(--shade);
   font-weight: 700;
   font-size: 14.5px;
 }
 html[data-theme='anime'] .reviews-pick:active,
 html[data-theme='anime'] .reviews-newest:active {
   transform: translateY(3px);
-  box-shadow: 0 0 0 var(--ink);
+  box-shadow: 0 0 0 var(--shade);
 }
 
 html[data-theme='zen'] .reviews {
@@ -1102,7 +1110,7 @@ html[data-theme='zen'] .reviews-places a {
   font-size: 15px;
 }
 html[data-theme='zen'] .reviews-pick {
-  border-bottom-color: var(--seal);
+  border-bottom-color: var(--ink);
 }
 html[data-theme='zen'] .reviews-places {
   gap: 8px 18px;
@@ -1288,19 +1296,20 @@ html[data-theme='anime'] .pick-meta .warn {
 html[data-theme='anime'] .result-links button {
   padding: 9px 16px;
   background: var(--sky-soft);
-  border: 2.5px solid var(--ink);
+  border: var(--bw2) solid var(--line);
   border-radius: 999px;
-  box-shadow: 0 3px 0 var(--ink);
+  box-shadow: 0 3px 0 var(--shade);
   font-weight: 700;
   font-size: 14.5px;
 }
 html[data-theme='anime'] .result-links a:active,
 html[data-theme='anime'] .result-links button:active {
   transform: translateY(3px);
-  box-shadow: 0 0 0 var(--ink);
+  box-shadow: 0 0 0 var(--shade);
 }
 html[data-theme='anime'] .secondary.on {
-  background: var(--lemon);
+  background: var(--on-bg);
+  color: var(--on-text);
 }
 html[data-theme='zen'] .status.pick {
   align-items: center;
@@ -1316,7 +1325,7 @@ html[data-theme='zen'] .pick-name {
   color: var(--ink);
 }
 html[data-theme='zen'] .pick-meta .warn {
-  color: var(--seal);
+  color: var(--warn);
 }
 html[data-theme='zen'] .pick-go {
   flex: none;
@@ -1328,7 +1337,7 @@ html[data-theme='zen'] .result-links button {
   letter-spacing: 0.06em;
 }
 html[data-theme='zen'] .secondary.on {
-  border-bottom-color: var(--seal);
+  border-bottom-color: var(--ink);
 }
 
 /* ---------- Reviews: a panel tucked into the side, opened by the reviewer's chibi ---------- */
@@ -1397,7 +1406,7 @@ html[data-theme='anime'] .reviews {
   margin: 0;
   padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
   border: 0;
-  border-left: 3px solid var(--ink);
+  border-left: var(--bw) solid var(--line);
   border-radius: 26px 0 0 26px;
   box-shadow: -8px 0 0 rgba(43, 27, 74, 0.16);
 }
@@ -1421,8 +1430,9 @@ html[data-theme='zen'] .reviews {
 html[data-theme='anime'] .app::before {
   background-image:
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='260'%3E%3Cg fill='%23fff6e0'%3E%3Cpath d='M38 30l3 10 10 3-10 3-3 10-3-10-10-3 10-3z' opacity='.9'/%3E%3Cpath d='M170 150l2 7 7 2-7 2-2 7-2-7-7-2 7-2z' opacity='.75'/%3E%3Cpath d='M110 226l1.5 5 5 1.5-5 1.5-1.5 5-1.5-5-5-1.5 5-1.5z' opacity='.6'/%3E%3C/g%3E%3Cg fill='none' stroke='%23fff6e0' stroke-width='1.5'%3E%3Ccircle cx='150' cy='52' r='17' opacity='.5'/%3E%3Ccircle cx='52' cy='168' r='26' opacity='.38'/%3E%3Ccircle cx='196' cy='226' r='9' opacity='.55'/%3E%3C/g%3E%3Cg fill='%23fff6e0'%3E%3Ccircle cx='150' cy='52' r='17' opacity='.13'/%3E%3Ccircle cx='52' cy='168' r='26' opacity='.1'/%3E%3C/g%3E%3C/svg%3E"),
-    linear-gradient(180deg, #8d97ee 0%, #b7a2ee 30%, #f0a8d2 62%, #ffc9b0 84%, #ffe3ad 100%);
-  background-size: 220px 260px, 100% 100%;
+    var(--page);
+  /* A theme's page may be up to three layers; each fills the page. */
+  background-size: 220px 260px, 100% 100%, 100% 100%, 100% 100%;
   -webkit-mask-image: none;
   mask-image: none;
 }
@@ -1433,7 +1443,7 @@ html[data-theme='anime'] body::after {
   inset: 0;
   z-index: 5;
   pointer-events: none;
-  background: repeating-linear-gradient(0deg, rgba(27, 23, 64, 0.05) 0 1px, transparent 1px 3px);
+  background: repeating-linear-gradient(0deg, var(--scan) 0 1px, transparent 1px 3px);
 }
 
 /* The logo: a thick navy outline, a cream keyline, a sunset fill, and its name in katakana. */
@@ -1458,46 +1468,36 @@ html[data-theme='anime'] .wordmark {
   grid-area: 1 / 1;
 }
 .wm-back {
-  color: var(--ink);
-  -webkit-text-stroke: 9px var(--ink);
-  text-shadow: 3px 4px 0 var(--ink);
+  color: var(--logo-back);
+  -webkit-text-stroke: 9px var(--logo-back);
+  text-shadow: 3px 4px 0 var(--logo-shadow);
 }
 .wm-front {
-  background: linear-gradient(180deg, #fff7c2 8%, #ffd23c 40%, #ff8c3a 60%, #f2508f 92%);
+  background: var(--logo-fill);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
   -webkit-text-fill-color: transparent;
-  -webkit-text-stroke: 1.4px var(--card);
+  -webkit-text-stroke: 1.4px var(--logo-key);
 }
 .wm-kana {
   grid-area: 2 / 1;
   justify-self: end;
   margin: 3px -4px 0 0;
   padding: 2px 4px 2px 8px;
-  background: var(--ink);
-  color: var(--card);
+  background: var(--kana-bg);
+  color: var(--kana-text);
   font-size: 8.5px;
   letter-spacing: 0.3em;
   line-height: 1.2;
 }
 
 /* Boxes: cream, a firm line, square-ish corners and a hard shadow that falls down and right. */
-html[data-theme='anime'] .mode-switch {
-  border-width: 3px;
-  border-radius: 9px;
-  background: var(--card);
-  box-shadow: 3px 3px 0 var(--ink);
-}
-html[data-theme='anime'] .mode-switch .on {
-  background: var(--pink);
-  color: var(--card);
-}
 html[data-theme='anime'] .icon-btn {
-  border-width: 3px;
+  border-width: var(--bw);
   border-radius: 9px;
   background: var(--card);
-  box-shadow: 3px 3px 0 var(--ink);
+  box-shadow: 3px 3px 0 var(--shade);
 }
 html[data-theme='anime'] .sheet .icon-btn,
 html[data-theme='anime'] .reviews .icon-btn {
@@ -1505,23 +1505,24 @@ html[data-theme='anime'] .reviews .icon-btn {
 }
 html[data-theme='anime'] .location {
   background: var(--card);
-  border-width: 3px;
+  border-width: var(--bw);
   border-radius: 9px;
-  box-shadow: 3px 3px 0 var(--ink);
+  box-shadow: 3px 3px 0 var(--shade);
 }
 html[data-theme='anime'] .location-radius {
   border-radius: 5px;
-  background: var(--lemon);
+  background: var(--on-bg);
+  color: var(--on-text);
 }
 html[data-theme='anime'] .filter input,
 html[data-theme='anime'] .zip input {
   background: var(--card);
-  border-width: 3px;
+  border-width: var(--bw);
   border-radius: 9px;
-  box-shadow: 3px 3px 0 var(--ink);
+  box-shadow: 3px 3px 0 var(--shade);
 }
 html[data-theme='anime'] input::placeholder {
-  color: #9189b5;
+  color: var(--placeholder);
 }
 html[data-theme='anime'] .chip,
 html[data-theme='anime'] .reviews-places button,
@@ -1536,11 +1537,11 @@ html[data-theme='anime'] .kara {
 html[data-theme='anime'] .status {
   margin-top: 9px;
   padding: 15px 14px 12px;
-  background: linear-gradient(180deg, #332b8a, var(--navy) 55%, #1d1856);
-  color: var(--card);
-  border: 3px solid var(--ink);
+  background: var(--box);
+  color: var(--box-text);
+  border: var(--bw) solid var(--line);
   border-radius: 10px;
-  box-shadow: inset 0 0 0 2px #9aa3f5, 3px 3px 0 var(--ink);
+  box-shadow: inset 0 0 0 2px var(--box-edge), 3px 3px 0 var(--shade);
 }
 html[data-theme='anime'] .status::before {
   display: none;
@@ -1551,7 +1552,7 @@ html[data-theme='anime'] .status::after {
   right: 11px;
   bottom: 8px;
   border: 5px solid transparent;
-  border-top: 7px solid var(--lemon);
+  border-top: 7px solid var(--box-name);
   border-bottom: 0;
   animation: blink 1.1s steps(2, jump-none) infinite;
 }
@@ -1560,9 +1561,9 @@ html[data-theme='anime'] .status::after {
   top: -13px;
   left: 10px;
   padding: 2px 11px 3px;
-  background: var(--pink);
-  color: var(--card);
-  border: 2.5px solid var(--ink);
+  background: var(--tab-bg);
+  color: var(--tab-text);
+  border: var(--bw2) solid var(--line);
   border-radius: 6px;
   font-family: var(--display);
   font-size: 11px;
@@ -1576,10 +1577,10 @@ html[data-theme='anime'] .status::after {
 }
 html[data-theme='anime'] .pick-kicker,
 html[data-theme='anime'] .pick-meta {
-  color: #c3c8ff;
+  color: var(--box-soft);
 }
 html[data-theme='anime'] .pick-name {
-  color: var(--lemon);
+  color: var(--box-name);
   margin: 2px 0 3px;
   font-size: 18px;
 }
@@ -1594,7 +1595,7 @@ html[data-theme='anime'] .pick-name span {
   background: none;
 }
 html[data-theme='anime'] .pick-meta .warn {
-  color: #ff9fc2;
+  color: var(--box-warn);
 }
 html[data-theme='anime'] .pick-sub {
   color: var(--ink);
@@ -1602,14 +1603,16 @@ html[data-theme='anime'] .pick-sub {
 
 /* Buttons: chunky, lit from above, pressed down and right. */
 html[data-theme='anime'] .primary {
-  background: linear-gradient(180deg, #ffe88a 0%, var(--lemon) 46%, #ffa23a 100%);
+  background: var(--primary);
+  color: var(--primary-text);
   border-radius: 10px;
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.55), 4px 4px 0 var(--ink);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.55), 4px 4px 0 var(--shade);
   font-size: 16px;
 }
 html[data-theme='anime'] .primary.spin {
-  background: linear-gradient(180deg, #ff8fba 0%, var(--pink) 48%, #c42d76 100%);
-  color: var(--card);
+  background: var(--spin);
+  color: var(--spin-text);
+  -webkit-text-stroke-color: var(--spin-stroke);
   font-size: 23px;
   letter-spacing: 0.08em;
 }
@@ -1618,20 +1621,21 @@ html[data-theme='anime'] .result-links a,
 html[data-theme='anime'] .result-links button,
 html[data-theme='anime'] .reviews-newest {
   background: var(--card);
-  border-width: 3px;
+  border-width: var(--bw);
   border-radius: 9px;
-  box-shadow: 3px 3px 0 var(--ink);
+  box-shadow: 3px 3px 0 var(--shade);
 }
 html[data-theme='anime'] .result-links button {
   background: var(--sky-soft);
 }
 html[data-theme='anime'] .secondary.on {
-  background: var(--lemon);
+  background: var(--on-bg);
+  color: var(--on-text);
 }
 html[data-theme='anime'] .reviews-pick {
-  border-width: 3px;
+  border-width: var(--bw);
   border-radius: 9px;
-  box-shadow: 3px 3px 0 var(--ink);
+  box-shadow: 3px 3px 0 var(--shade);
 }
 html[data-theme='anime'] .primary:active:not(:disabled),
 html[data-theme='anime'] .secondary:active:not(:disabled),
@@ -1640,25 +1644,25 @@ html[data-theme='anime'] .result-links button:active,
 html[data-theme='anime'] .reviews-pick:active,
 html[data-theme='anime'] .reviews-newest:active {
   transform: translate(3px, 3px);
-  box-shadow: 0 0 0 var(--ink);
+  box-shadow: 0 0 0 var(--shade);
 }
 
 html[data-theme='anime'] .backdrop {
-  background: rgba(27, 23, 64, 0.58);
+  background: var(--backdrop);
 }
 html[data-theme='anime'] .sheet {
   border-radius: 16px 16px 0 0;
 }
 html[data-theme='anime'] .segmented {
-  border-width: 3px;
+  border-width: var(--bw);
   border-radius: 9px;
   background: var(--card);
 }
 html[data-theme='anime'] .segmented button + button {
-  border-left-width: 2.5px;
+  border-left-width: var(--bw2);
 }
 html[data-theme='anime'] .switch {
-  border-width: 3px;
+  border-width: var(--bw);
   border-radius: 8px;
   background: var(--card);
 }
@@ -1669,7 +1673,7 @@ html[data-theme='anime'] .switch.on {
   background: var(--mint);
 }
 html[data-theme='anime'] .issue {
-  border-width: 2.5px;
+  border-width: var(--bw2);
   border-radius: 8px;
 }
 html[data-theme='anime'] .lookup-details {
@@ -1680,20 +1684,20 @@ html[data-theme='anime'] .reviews {
   box-shadow: -7px 0 0 rgba(27, 23, 64, 0.22);
 }
 html[data-theme='anime'] .reviews-player {
-  border-width: 3px;
+  border-width: var(--bw);
   border-radius: 9px;
-  box-shadow: 4px 4px 0 var(--ink);
+  box-shadow: 4px 4px 0 var(--shade);
 }
 
 /* The pick: focus lines thrown out from behind the wheel, which jitter for a moment and settle. */
 html[data-theme='anime'] .fx-rays {
   background: repeating-conic-gradient(
-    var(--card) 0 0.9deg, transparent 0.9deg 4.4deg,
-    var(--lemon) 4.4deg 7deg, transparent 7deg 10.2deg,
-    var(--card) 10.2deg 10.7deg, transparent 10.7deg 15.5deg,
-    var(--card) 15.5deg 17.4deg, transparent 17.4deg 21deg,
-    var(--pink) 21deg 22.1deg, transparent 22.1deg 27.6deg,
-    var(--card) 27.6deg 28deg, transparent 28deg 30deg
+    var(--fx-a) 0 0.9deg, transparent 0.9deg 4.4deg,
+    var(--fx-b) 4.4deg 7deg, transparent 7deg 10.2deg,
+    var(--fx-a) 10.2deg 10.7deg, transparent 10.7deg 15.5deg,
+    var(--fx-a) 15.5deg 17.4deg, transparent 17.4deg 21deg,
+    var(--fx-c) 21deg 22.1deg, transparent 22.1deg 27.6deg,
+    var(--fx-a) 27.6deg 28deg, transparent 28deg 30deg
   );
   -webkit-mask-image: radial-gradient(closest-side, transparent 0, transparent 46%, #000 70%, #000 84%, transparent 99%);
   mask-image: radial-gradient(closest-side, transparent 0, transparent 46%, #000 70%, #000 84%, transparent 99%);
@@ -1705,10 +1709,10 @@ html[data-theme='anime'] .fx-rays {
   66% { rotate: -2.5deg; }
 }
 html[data-theme='anime'] .fx-spark::after {
-  background: var(--card);
+  background: var(--fx-a);
 }
 html[data-theme='anime'] .fx-spark:nth-child(3n)::after {
-  background: var(--lemon);
+  background: var(--fx-b);
 }
 html[data-theme='anime'] .fx-spark:nth-child(3n + 1)::after {
   background: var(--sky);
@@ -1805,9 +1809,9 @@ html[data-theme='anime'] .fx-spark:nth-child(3n + 1)::after {
     animation: pick-in 0.25s cubic-bezier(0.2, 1.2, 0.4, 1);
   }
   html[data-theme='anime'] .sheet {
-    border-bottom: 3px solid var(--ink);
+    border-bottom: var(--bw) solid var(--line);
     border-radius: 16px;
-    box-shadow: 8px 8px 0 var(--ink);
+    box-shadow: 8px 8px 0 var(--shade);
     animation: pick-in 0.25s cubic-bezier(0.2, 1.2, 0.4, 1);
   }
   html[data-theme='zen'] .sheet {
@@ -1823,7 +1827,7 @@ html[data-theme='anime'] .fx-spark:nth-child(3n + 1)::after {
   }
   .wm-back {
     -webkit-text-stroke-width: 12px;
-    text-shadow: 4px 5px 0 var(--ink);
+    text-shadow: 4px 5px 0 var(--logo-shadow);
   }
   .wm-front {
     -webkit-text-stroke-width: 1.8px;
@@ -1873,4 +1877,246 @@ html[data-theme='anime'] .fx-spark:nth-child(3n + 1)::after {
     filter: brightness(1.04);
     translate: -1px -1px;
   }
+}
+
+/* ---------- Minimal: the last plain touches ---------- */
+
+html[data-theme='zen'] body {
+  font-weight: 400;
+}
+html[data-theme='zen'] .pick-name,
+html[data-theme='zen'] .result-name {
+  font-weight: 400;
+}
+
+/* ---------- The theme picker in Settings ---------- */
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 8px;
+}
+.theme-card {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 9px;
+  align-items: center;
+  padding: 8px 10px;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+}
+.theme-swatch {
+  grid-row: 1 / 3;
+  display: grid;
+  grid-template-columns: 13px 13px;
+  grid-template-rows: 13px 13px;
+  overflow: hidden;
+  border-radius: 50%;
+  border: 1px solid rgba(0, 0, 0, 0.35);
+}
+.theme-name {
+  font-size: 14px;
+  line-height: 1.15;
+}
+.theme-note {
+  font-size: 11.5px;
+  line-height: 1.2;
+  color: var(--soft);
+}
+html[data-theme='anime'] .theme-card {
+  background: var(--card);
+  border: var(--bw2) solid var(--line);
+  border-radius: 9px;
+  box-shadow: 3px 3px 0 var(--shade);
+}
+html[data-theme='anime'] .theme-name {
+  font-weight: 700;
+}
+html[data-theme='anime'] .theme-card.on {
+  background: var(--on-bg);
+  color: var(--on-text);
+}
+html[data-theme='anime'] .theme-card.on .theme-note {
+  color: var(--on-text);
+  opacity: 0.75;
+}
+html[data-theme='zen'] .theme-card {
+  border: 1px solid var(--line);
+}
+html[data-theme='zen'] .theme-name {
+  letter-spacing: 0.06em;
+}
+html[data-theme='zen'] .theme-card.on {
+  border-color: var(--ink);
+  box-shadow: inset 0 -2px 0 var(--ink);
+}
+
+/* ---------- Themes of the anime design. Each one only repaints the variables. ---------- */
+
+/* Pastel: soft and cute, a thinner line, lavender shadows, nothing loud. */
+html[data-skin='pastel'] {
+  --bg: #f1e4f3;
+  --ink: #4a4370;
+  --soft: #7d77a3;
+  --card: #fffaf3;
+  --navy: #8f7fc4;
+  --pink: #f3a9c6;
+  --pink-soft: #fbdbe7;
+  --sky: #a9cdf0;
+  --sky-soft: #deedf9;
+  --lemon: #fbe7ae;
+  --mint: #c1e6d8;
+  --line: #6a6296;
+  --shade: #cdbfea;
+  --bw: 2px;
+  --bw2: 2px;
+  --page: linear-gradient(180deg, #e6dcf7 0%, #f6ddea 38%, #fde9dc 72%, #fff3df 100%);
+  --scan: transparent;
+  --placeholder: #b0a9cc;
+  --backdrop: rgba(74, 67, 112, 0.36);
+  --on-bg: #fbdbe7;
+  --on-text: #4a4370;
+  --logo-fill: linear-gradient(180deg, #fff7fb 8%, #fbc4da 46%, #ee8fb8 94%);
+  --logo-key: #fffaf3;
+  --logo-back: #7767b3;
+  --logo-shadow: #cdbfea;
+  --kana-bg: #a996dd;
+  --kana-text: #fffaf3;
+  --box: linear-gradient(180deg, #ffffff, #fff4f8);
+  --box-edge: #f7c5d9;
+  --box-text: #4a4370;
+  --box-name: #c2578c;
+  --box-soft: #7d77a3;
+  --box-warn: #c2578c;
+  --tab-bg: #f3a9c6;
+  --tab-text: #4a4370;
+  --primary: linear-gradient(180deg, #fff5d3 0%, #fbe7ae 100%);
+  --primary-text: #4a4370;
+  --spin: linear-gradient(180deg, #f9c6da 0%, #f3a9c6 100%);
+  --spin-text: #4a4370;
+  --spin-stroke: transparent;
+  --fx-a: #ffffff;
+  --fx-b: #fbe7ae;
+  --fx-c: #f6b8d0;
+  --w1: #f6b8d0;
+  --w2: #fbebb5;
+  --w3: #b9d6f2;
+  --w4: #fffaf3;
+  --w5: #c5e8db;
+  --w6: #d3c6ee;
+  --wheel-ink: #6e679b;
+  --wheel-base: #8f84bd;
+  --wheel-rim: #fffaf3;
+  --wheel-dot: #f6b8d0;
+  --wheel-hub: #fffaf3;
+  --wheel-text: #4a4370;
+}
+
+/* Midnight: late-90s street racing after dark. Black paint, chrome type, a neon underglow. */
+html[data-skin='midnight'] {
+  color-scheme: dark;
+  --bg: #0b0b14;
+  --ink: #f1efff;
+  --soft: #a3a0c6;
+  --card: #171629;
+  --navy: #12111f;
+  --pink: #ff2e88;
+  --pink-soft: #4b1638;
+  --sky: #22d3ee;
+  --sky-soft: #123445;
+  --lemon: #ffd83a;
+  --mint: #134a42;
+  --line: #55529a;
+  --shade: #ff2e88;
+  --page:
+    radial-gradient(120% 70% at 50% 108%, rgba(255, 46, 136, 0.34), transparent 62%),
+    radial-gradient(90% 50% at 85% -5%, rgba(34, 211, 238, 0.16), transparent 60%),
+    linear-gradient(180deg, #07070d 0%, #0e0d1a 45%, #1a1030 100%);
+  --scan: rgba(255, 255, 255, 0.03);
+  --placeholder: #6e6b95;
+  --backdrop: rgba(4, 4, 10, 0.72);
+  --on-bg: #ffd83a;
+  --on-text: #12111f;
+  --logo-fill: linear-gradient(180deg, #ffffff 10%, #bfe9ff 44%, #4f9dff 50%, #e8f6ff 58%, #ff9ad0 95%);
+  --logo-key: #ffffff;
+  --logo-back: #0a0a14;
+  --logo-shadow: #ff2e88;
+  --kana-bg: #ff2e88;
+  --kana-text: #ffffff;
+  --box: linear-gradient(180deg, #1d1b38, #12111f);
+  --box-edge: #22d3ee;
+  --box-text: #f1efff;
+  --box-name: #ffd83a;
+  --box-soft: #a3a0c6;
+  --box-warn: #ff8fbf;
+  --tab-bg: #22d3ee;
+  --tab-text: #0b0b14;
+  --primary: linear-gradient(180deg, #ffe873 0%, #ffd83a 50%, #f2a81d 100%);
+  --primary-text: #12111f;
+  --spin: linear-gradient(180deg, #ff6aa9 0%, #ff2e88 50%, #b81562 100%);
+  --spin-text: #ffffff;
+  --spin-stroke: #0b0b14;
+  --fx-a: #ffffff;
+  --fx-b: #22d3ee;
+  --fx-c: #ff2e88;
+  --w1: #c2185b;
+  --w2: #1e2a78;
+  --w3: #0e7c93;
+  --w4: #3a2a80;
+  --w5: #26264a;
+  --w6: #8a2296;
+  --wheel-ink: #0b0b14;
+  --wheel-base: #0b0b14;
+  --wheel-rim: #22d3ee;
+  --wheel-dot: #ffd83a;
+  --wheel-hub: #171629;
+  --wheel-text: #ffffff;
+}
+
+/* City Pop: an 80s record sleeve. A coral sunset running down into a teal sea. */
+html[data-skin='citypop'] {
+  --bg: #fbe3b8;
+  --ink: #16305c;
+  --soft: #4f6690;
+  --card: #fff8ea;
+  --navy: #16305c;
+  --pink: #ff7a66;
+  --pink-soft: #ffd3c7;
+  --sky: #2ba6a6;
+  --sky-soft: #c9ecea;
+  --lemon: #f7c04a;
+  --mint: #9fdcc9;
+  --page:
+    radial-gradient(circle 58px at 80% 86px, rgba(255, 244, 214, 0.85) 97%, transparent 100%),
+    linear-gradient(180deg, #f6a98c 0%, #f9c79a 26%, #fbe3b8 47%, #9fd9d3 72%, #4fb3b8 100%);
+  --scan: rgba(22, 48, 92, 0.04);
+  --placeholder: #8a9bb8;
+  --backdrop: rgba(22, 48, 92, 0.55);
+  --logo-fill: linear-gradient(180deg, #fff8ea 8%, #f7c04a 42%, #ff7a66 62%, #d9486e 94%);
+  --box: linear-gradient(180deg, #1f4580, #16305c);
+  --box-edge: #7fd0cf;
+  --box-soft: #bcd3ee;
+  --box-warn: #ffb3a6;
+  --primary: linear-gradient(180deg, #ffe09a 0%, #f7c04a 50%, #f09a3a 100%);
+  --spin: linear-gradient(180deg, #ff9d8c 0%, #ff7a66 50%, #d9523f 100%);
+  --w1: #ff7a66;
+  --w2: #f7c04a;
+  --w3: #2ba6a6;
+  --w4: #fff8ea;
+  --w5: #9fdcc9;
+  --w6: #6f8fd6;
+  --wheel-ink: #16305c;
+  --wheel-base: #16305c;
+  --wheel-rim: #fff8ea;
+  --wheel-dot: #f7c04a;
+  --wheel-hub: #fff8ea;
+  --wheel-text: #16305c;
+}
+/* On the dark page the soft bubbles read as grey discs, so Midnight keeps only the stars. */
+html[data-skin='midnight'] .app::before {
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='260'%3E%3Cg fill='%23f1efff'%3E%3Cpath d='M38 30l3 10 10 3-10 3-3 10-3-10-10-3 10-3z' opacity='.8'/%3E%3Cpath d='M170 150l2 7 7 2-7 2-2 7-2-7-7-2 7-2z' opacity='.6'/%3E%3Cpath d='M110 226l1.5 5 5 1.5-5 1.5-1.5 5-1.5-5-5-1.5 5-1.5z' opacity='.45'/%3E%3Ccircle cx='150' cy='52' r='1.4' opacity='.7'/%3E%3Ccircle cx='52' cy='168' r='1.1' opacity='.55'/%3E%3Ccircle cx='196' cy='226' r='1.6' opacity='.5'/%3E%3Ccircle cx='96' cy='104' r='1' opacity='.5'/%3E%3C/g%3E%3C/svg%3E"),
+    var(--page);
 }

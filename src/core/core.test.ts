@@ -3,7 +3,7 @@ import { parseSiteConfig } from './config'
 import { applyFilter } from './filter'
 import { formatDistance } from './format'
 import { isOpenAt } from './hours'
-import { doorDashPage, onDoorDash, buildOverpassQuery, LookupError, mapElements, OVERPASS_ENDPOINTS, queryOverpass, type OsmElement } from './osm'
+import { buildOverpassQuery, LookupError, mapElements, OVERPASS_ENDPOINTS, queryOverpass, type OsmElement } from './osm'
 import { parseQuery } from './parser'
 import { newestVideosUrl, REVIEWERS, reviewSearchUrl } from './reviews'
 import { buildSearchUrl, parseSearch, playerUrl } from './youtube'
@@ -140,7 +140,6 @@ describe('map lookup', () => {
     expect(mc.category).toBe('burger')
     expect(mc.delivery).toBe('likely')
     expect(mc.openNow).toBe(true)
-    expect(mc.links.doordash).toBe("https://www.doordash.com/search/store/McDonald's/")
   })
   it('reads tags', () => {
     const thai = places.find((p) => p.name === 'Thai Garden')!
@@ -148,7 +147,7 @@ describe('map lookup', () => {
     expect(thai.delivery).toBe('yes')
     expect(thai.address).toBe('12 Main St')
     expect(thai.links.website).toBe('https://thaigarden.example')
-    expect(Object.keys(thai.links).sort()).toEqual(['doordash', 'maps', 'website'])
+    expect(Object.keys(thai.links).sort()).toEqual(['maps', 'website'])
     expect(places.find((p) => p.name === 'Dutch Bros Coffee')!.category).toBe('coffee')
     expect(places.find((p) => p.name === 'Mystery Shack')!.category).toBe('other')
   })
@@ -178,29 +177,6 @@ describe('map lookup', () => {
     expect(more.map((p) => p.delivery)).toEqual(['unknown', 'unknown', 'unknown', 'unknown', 'no'])
     // Chains and fast food count as quick; a sit-down place or one tagged as not delivering does not.
     expect(more.map((p) => p.quick)).toEqual([true, false, false, false, false])
-  })
-  it('keeps the wheel to places with a sign of being on DoorDash', () => {
-    const mixed = mapElements(
-      [
-        { type: 'node', id: 30, lat: 39.164, lon: -89.767, tags: { amenity: 'restaurant', name: 'Pizza Works', brand: 'Pizza Works' } },
-        { type: 'node', id: 31, lat: 39.165, lon: -89.767, tags: { amenity: 'restaurant', name: 'Taqueria Sample', cuisine: 'mexican' } },
-        { type: 'node', id: 32, lat: 39.166, lon: -89.767, tags: { amenity: 'restaurant', name: 'Noodle Bar', website: 'https://www.doordash.com/store/noodle-bar-123/' } },
-        { type: 'node', id: 33, lat: 39.167, lon: -89.767, tags: { amenity: 'restaurant', name: 'Curry House', 'delivery:partner': 'DoorDash;Other' } },
-        { type: 'node', id: 34, lat: 39.168, lon: -89.767, tags: { amenity: 'fast_food', name: "McDonald's", brand: "McDonald's", delivery: 'no' } },
-        { type: 'node', id: 35, lat: 39.169, lon: -89.767, tags: { amenity: 'fast_food', name: 'Local Dogs', delivery: 'no' } },
-        { type: 'node', id: 36, lat: 39.17, lon: -89.767, tags: { amenity: 'restaurant', name: 'Fake Out', website: 'https://doordash.com.example.org/store/1' } },
-        { type: 'node', id: 37, lat: 39.171, lon: -89.767, tags: { amenity: 'cafe', name: 'Thai Garden', delivery: 'yes' } },
-      ],
-      ORIGIN,
-      new Date('2026-12-13T12:00'),
-    )
-    expect(mixed.map((p) => p.doorDash)).toEqual(['likely', 'unknown', 'listed', 'listed', 'likely', 'unknown', 'unknown', 'likely'])
-    expect(onDoorDash(mixed).map((p) => p.name)).toEqual(['Pizza Works', 'Noodle Bar', 'Curry House', "McDonald's", 'Thai Garden'])
-    // A DoorDash page from the map is used as the link; otherwise the link is a DoorDash search.
-    expect(mixed[2].links.doordash).toBe('https://www.doordash.com/store/noodle-bar-123/')
-    expect(mixed[6].links.doordash).toBe('https://www.doordash.com/search/store/Fake%20Out/')
-    expect(doorDashPage({ website: 'doordash.com/store/x' })).toBe('https://doordash.com/store/x')
-    expect(doorDashPage({ website: 'https://example.org/?to=doordash.com' })).toBeUndefined()
   })
 })
 

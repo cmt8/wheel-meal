@@ -7,16 +7,7 @@ export interface GeoPoint {
 /** 'no' means the map says the place does not deliver itself; a delivery app may still carry it. */
 export type Delivery = 'yes' | 'likely' | 'unknown' | 'no'
 
-/**
- * How sure the app is that DoorDash carries the place. DoorDash offers no lookup a page can ask,
- * so this is read from the map: 'listed' when the map entry itself points at DoorDash, 'likely'
- * for fast food, chains and places tagged for delivery, 'unknown' for the rest.
- */
-export type DoorDash = 'listed' | 'likely' | 'unknown'
-
 export interface PlaceLinks {
-  /** The place's own DoorDash page when the map gives one, else a DoorDash search for its name. */
-  doordash: string
   maps: string
   website?: string
 }
@@ -38,7 +29,6 @@ export interface Place {
   openNow: boolean | null
   hours?: string
   delivery: Delivery
-  doorDash: DoorDash
   /** Fast food, a chain, or a place the map tags for delivery. These come up on the wheel more often. */
   quick: boolean
   locationsNearby: number
@@ -71,7 +61,22 @@ export interface ParsedQuery {
   unmatched: string[]
 }
 
-export type ThemeId = 'anime' | 'zen'
+/** A theme is a set of colours and shapes on one of two page designs. */
+export type ThemeId = 'classic' | 'pastel' | 'midnight' | 'citypop' | 'minimal'
+/** The page design a theme is drawn on: 'anime' has Kara and the cel look, 'zen' is the plain one. */
+export type ThemeFamily = 'anime' | 'zen'
+
+export const THEMES: readonly { id: ThemeId; name: string; note: string; family: ThemeFamily; chrome: string; swatch: readonly string[] }[] = [
+  { id: 'classic', name: 'Classic', note: '90s cel anime', family: 'anime', chrome: '#8D97EE', swatch: ['#F2508F', '#FFD23C', '#38B6E6', '#1B1740'] },
+  { id: 'pastel', name: 'Pastel', note: 'Soft and cute', family: 'anime', chrome: '#F6DDEA', swatch: ['#F3B6CF', '#FBEBB5', '#B9D6F2', '#CDBFEA'] },
+  { id: 'midnight', name: 'Midnight', note: 'Dark, street racing', family: 'anime', chrome: '#0E0D1A', swatch: ['#12111F', '#FF2E88', '#22D3EE', '#FFD83A'] },
+  { id: 'citypop', name: 'City Pop', note: 'Sunset by the sea', family: 'anime', chrome: '#F6A98C', swatch: ['#FF7A66', '#F7C04A', '#2BA6A6', '#16305C'] },
+  { id: 'minimal', name: 'Minimal', note: 'Plain and quiet', family: 'zen', chrome: '#F5F5F2', swatch: ['#F5F5F2', '#C9C9C4', '#77777A', '#1A1A1A'] },
+]
+
+export function themeInfo(id: ThemeId) {
+  return THEMES.find((t) => t.id === id) ?? THEMES[0]
+}
 
 export interface HistoryEntry {
   name: string

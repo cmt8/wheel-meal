@@ -3,7 +3,7 @@
 import { CUISINES, categoryById } from './foodbook'
 import { isOpenAt } from './hours'
 import { brandFor, normalize } from './text'
-import type { Delivery, DoorDash, GeoPoint, Place } from './types'
+import type { Delivery, GeoPoint, Place } from './types'
 
 // Public Overpass servers, in the order they are tried. The first is tried at once; each next
 // one starts when the one before fails or has been quiet for a few seconds. First answer wins.
@@ -41,8 +41,7 @@ export interface OsmElement {
 }
 
 /**
- * What is looked up. Every kind of place to eat is fetched; `onDoorDash` then keeps the ones
- * with a sign of being on DoorDash. Bars and pubs are left out.
+ * What is looked up: every kind of place to eat. Bars and pubs are left out.
  */
 export const FOOD_AMENITIES = ['fast_food', 'restaurant', 'cafe', 'ice_cream']
 export const FOOD_SHOPS = ['bakery', 'pastry', 'ice_cream']
@@ -91,32 +90,6 @@ function httpsUrl(raw: string | undefined): string | undefined {
   return undefined
 }
 
-/** A DoorDash page named in the map entry's tags, if there is one. Only https pages on doordash.com count. */
-export function doorDashPage(tags: Record<string, string>): string | undefined {
-  for (const value of Object.values(tags)) {
-    for (const part of value.split(';')) {
-      const raw = part.trim()
-      if (!/doordash\.com/i.test(raw)) continue
-      try {
-        const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`)
-        const host = url.hostname.toLowerCase()
-        if (host === 'doordash.com' || host.endsWith('.doordash.com')) {
-          url.protocol = 'https:'
-          return url.href
-        }
-      } catch {
-        // Not an address; try the next value.
-      }
-    }
-  }
-  return undefined
-}
-
-/** The places with a sign of being on DoorDash. The wheel is dealt from these only. */
-export function onDoorDash(places: readonly Place[]): Place[] {
-  return places.filter((p) => p.doorDash !== 'unknown')
-}
-
 /**
  * Turns Overpass elements into places: one per name (the nearest), sorted nearest first.
  * Only an element with no name or no position is dropped.
@@ -142,12 +115,6 @@ export function mapElements(elements: readonly OsmElement[], origin: { lat: numb
             ? 'no'
             : 'unknown'
     const quick = delivery !== 'no' && (tags.amenity === 'fast_food' || !!tags.brand || !!brand || delivery === 'yes')
-    const page = doorDashPage(tags)
-    const namedPartner = Object.entries(tags).some(
-      ([k, v]) => v !== 'no' && (/doordash/i.test(k) || (/^delivery:/.test(k) && /doordash/i.test(v))),
-    )
-    const doorDash: DoorDash = page || namedPartner ? 'listed' : quick || brand?.delivers ? 'likely' : 'unknown'
-    const q = encodeURIComponent(name)
     const place: Place = {
       id: `osm:${el.type}/${el.id}`,
       name,
@@ -163,11 +130,9 @@ export function mapElements(elements: readonly OsmElement[], origin: { lat: numb
       openNow: isOpenAt(tags.opening_hours, now),
       hours: tags.opening_hours,
       delivery,
-      doorDash,
       quick,
       locationsNearby: 1,
       links: {
-        doordash: page ?? `https://www.doordash.com/search/store/${q}/`,
         maps: `https://www.google.com/maps/dir/?api=1&destination=${lat},${lon}`,
         website: httpsUrl(tags.website ?? tags['contact:website']),
       },
@@ -334,7 +299,7 @@ export function queryOverpass(query: string, options: OverpassOptions = {}): Pro
 const cache = new Map<string, OsmElement[]>()
 const inFlight = new Map<string, Promise<OsmElement[]>>()
 
-/** Every place within `radiusM` of the point that shows a sign of being on DoorDash. Cached for the session. */
+/** Every place to eat within `radiusM` of the point. Cached for the session. */
 export async function fetchNearby(point: { lat: number; lon: number }, radiusM: number, now = new Date()): Promise<Place[]> {
   const key = `${point.lat.toFixed(3)},${point.lon.toFixed(3)},${Math.round(radiusM)}`
   let elements = cache.get(key)
@@ -347,7 +312,7 @@ export async function fetchNearby(point: { lat: number; lon: number }, radiusM: 
     elements = await pending
     cache.set(key, elements)
   }
-  return onDoorDash(mapElements(elements, point, now))
+  return mapElements(elements, point, now)
 }
 
 function labelFromAddress(address: Record<string, string> | undefined, zip?: string): string {

@@ -1,6 +1,6 @@
 // Every sound is made in the browser from plain tones. There are no audio files.
 
-import type { ThemeId } from '../core/types'
+import type { ThemeFamily } from '../core/types'
 
 let ctx: AudioContext | null = null
 let lastTick = 0
@@ -33,7 +33,7 @@ function tone(type: OscillatorType, from: number, to: number, gain: number, atta
   osc.stop(t0 + attack + decay + 0.05)
 }
 
-export function playTick(theme: ThemeId): void {
+export function playTick(theme: ThemeFamily): void {
   const now = performance.now()
   if (now - lastTick < 45) return
   lastTick = now
@@ -41,7 +41,7 @@ export function playTick(theme: ThemeId): void {
   else tone('triangle', 1400, 1900, 0.1, 0.002, 0.04)
 }
 
-export function playWin(theme: ThemeId): void {
+export function playWin(theme: ThemeFamily): void {
   if (theme === 'zen') {
     tone('sine', 396, 396, 0.2, 0.02, 3.2)
     tone('sine', 396 * 2.76, 396 * 2.76, 0.05, 0.02, 1.6)

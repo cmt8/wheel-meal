@@ -1,4 +1,4 @@
-import type { Settings } from './types'
+import { THEMES, type Settings } from './types'
 
 const KEY = 'wheel-meal:settings:v1'
 
@@ -15,7 +15,7 @@ export const RADIUS_CHOICES = [1, 2, 3, 5, 10]
 export const HISTORY_LIMIT = 10
 
 export const DEFAULT_SETTINGS: Settings = {
-  theme: 'anime',
+  theme: 'classic',
   sound: true,
   haptics: true,
   wheelSize: 10,
@@ -36,7 +36,8 @@ export function loadSettings(): Settings {
     const merged = { ...DEFAULT_SETTINGS, ...saved }
     return {
       ...merged,
-      theme: merged.theme === 'zen' ? 'zen' : 'anime',
+      // Earlier versions had two modes, saved as 'anime' and 'zen'.
+      theme: (merged.theme as string) === 'zen' ? 'minimal' : THEMES.some((t) => t.id === merged.theme) ? merged.theme : 'classic',
       wheelSize:
         Number.isInteger(merged.wheelSize) && merged.wheelSize >= 0 && merged.wheelSize <= WHEEL_MAX
           ? merged.wheelSize

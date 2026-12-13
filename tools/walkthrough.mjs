@@ -73,7 +73,9 @@ try {
   await shot('05-anime-pick-in-place')
   const picked = await page.locator('.pick-name').innerText()
   console.log('picked:', picked, '| wheel transform:', await page.evaluate(() => document.querySelector('.wheel g')?.getAttribute('transform')))
-  console.log('doordash link:', await page.getByRole('link', { name: 'Open in DoorDash' }).getAttribute('href'))
+  if (await page.getByText(/doordash/i).count()) errors.push('DoorDash is still mentioned after a pick')
+  if ((await page.getByRole('radiogroup', { name: 'Theme' }).count()) !== 0) errors.push('the theme choice should not be on the main screen')
+  if (await page.getByRole('radiogroup', { name: 'Mode' }).count()) errors.push('the old mode switch is still on the main screen')
   // The pick is shown in place: nothing modal, nothing covering the page, the effect behind the wheel.
   if (await page.locator('[role="dialog"]').count()) errors.push('a dialog is open after the spin')
   if (await page.locator('.backdrop').count()) errors.push('a backdrop covers the page after the spin')
@@ -119,7 +121,8 @@ try {
   await page.getByRole('button', { name: 'Settings' }).click()
   await page.waitForTimeout(500)
   if (await page.getByText('YouTube key').count()) errors.push('Settings still has a YouTube key box')
-  if ((await page.getByRole('radiogroup', { name: 'Mode' }).count()) !== 1) errors.push('the mode switch should be on the main screen only')
+  if ((await page.getByRole('radiogroup', { name: 'Theme' }).count()) !== 1) errors.push('Settings has no theme picker')
+  if ((await page.getByRole('radio').filter({ has: page.locator('.theme-name') }).count()) !== 5) errors.push('the theme picker should offer five themes')
   await page.getByLabel('Places on the wheel').fill('17')
   await page.waitForTimeout(300)
   await shot('09-anime-settings')
@@ -132,16 +135,36 @@ try {
   await page.getByText('22 places within 3 mi.').waitFor({ timeout: 5000 })
   await shot('11-anime-all-places')
 
-  await page.getByRole('radio', { name: 'Zen' }).click()
-  await page.waitForTimeout(900)
-  await shot('12-zen-wheel')
-  await page.getByRole('button', { name: 'Let Go' }).click()
-  await page.getByText('The wheel settled on').waitFor({ timeout: 20000 })
-  await page.waitForTimeout(1500)
-  await shot('13-zen-pick-in-place')
-  await page.getByRole('button', { name: "Open Wayne Dang's reviews" }).click()
-  await page.waitForTimeout(500)
-  await shot('14-zen-reviews-panel')
+  // Every theme, on a phone: the wheel, the pick, and nothing scrolling sideways.
+  const setTheme = async (pg, name) => {
+    await pg.getByRole('button', { name: 'Settings' }).click()
+    await pg.getByRole('radio', { name: new RegExp('^' + name) }).click()
+    await pg.waitForTimeout(250)
+  }
+  for (const [name, id] of [['Pastel', 'pastel'], ['Midnight', 'midnight'], ['City Pop', 'citypop'], ['Minimal', 'minimal'], ['Classic', 'classic']]) {
+    await setTheme(page, name)
+    await shot('12-' + id + '-settings')
+    await page.getByRole('button', { name: 'Close' }).click()
+    await page.waitForTimeout(700)
+    if ((await page.evaluate(() => document.documentElement.dataset.skin)) !== id) errors.push('choosing ' + name + ' did not set the theme')
+    await page.getByRole('button', { name: /^Spin( Again)?$/ }).click()
+    await page.waitForTimeout(1300)
+    await shot('13-' + id + '-spinning')
+    await page.getByText('The wheel picked').waitFor({ timeout: 20000 })
+    await page.waitForTimeout(1400)
+    await shot('13-' + id + '-pick')
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    if (over > 0) errors.push(name + ' on a phone scrolls sideways by ' + over + 'px')
+    if (id === 'minimal') {
+      if (await page.locator('.kara').count()) errors.push('Minimal should have no mascot')
+      await page.getByRole('button', { name: "Open Wayne Dang's reviews" }).click()
+      await page.waitForTimeout(500)
+      await shot('14-minimal-reviews-panel')
+      await page.getByRole('button', { name: 'Close reviews' }).click()
+    }
+  }
+  await setTheme(page, 'Minimal')
+  await page.getByRole('button', { name: 'Close' }).click()
   const saved = await page.evaluate(() => localStorage.getItem('wheel-meal:settings:v1'))
   console.log('saved settings:', saved)
   if (/youtubeKey/.test(saved)) errors.push('a YouTube key field is still saved')
@@ -151,7 +174,6 @@ try {
   // A big wheel: 180 made-up places, all on the wheel.
   const big = Array.from({ length: 180 }, (_, i) => ({
     type: 'node', id: 5000 + i, lat: 39.15 + (i % 15) * 0.002, lon: -89.78 + Math.floor(i / 15) * 0.002,
-    // The restaurants carry a delivery tag, so that all 180 count as likely on DoorDash.
     tags: { amenity: i % 3 ? 'restaurant' : 'fast_food', name: 'Place Number ' + (i + 1), cuisine: ['pizza', 'burger', 'mexican', 'thai'][i % 4], ...(i % 3 ? { delivery: 'yes' } : {}) },
   }))
   const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })
@@ -165,12 +187,13 @@ try {
     // Record every vibration the page asks for, since a test browser has no motor.
     window.__buzz = []
     Object.defineProperty(Navigator.prototype, 'vibrate', { configurable: true, value: (p) => (window.__buzz.push([performance.now(), p]), true) })
-    localStorage.setItem('wheel-meal:settings:v1', JSON.stringify({ wheelSize: 0, sound: false, location: { lat: 39.1638, lon: -89.7674, label: 'Litchfield, IL 62056' }, youtubeKey: 'OLD-KEY-FROM-AN-EARLIER-VERSION' }))
+    localStorage.setItem('wheel-meal:settings:v1', JSON.stringify({ wheelSize: 0, sound: false, location: { lat: 39.1638, lon: -89.7674, label: 'Litchfield, IL 62056' }, theme: 'anime', youtubeKey: 'OLD-KEY-FROM-AN-EARLIER-VERSION' }))
   })
   const page2 = await ctx2.newPage()
   page2.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
   await page2.goto(pathToFileURL(path.resolve(src)).href)
   await page2.getByText('180 places within 3 mi.').waitFor({ timeout: 10000 })
+  if ((await page2.evaluate(() => document.documentElement.dataset.skin)) !== 'classic') errors.push('a saved Anime mode should open as the Classic theme')
   await page2.evaluate(() => document.fonts.ready)
   await page2.waitForTimeout(500)
   await page2.screenshot({ path: path.join(outDir, '15-anime-180-places.png') })
@@ -204,9 +227,10 @@ try {
       errors.push('unexpected request: ' + url)
       return route.abort()
     })
-    await ctx3.addInitScript(() => {
-      localStorage.setItem('wheel-meal:settings:v1', JSON.stringify({ wheelSize: 12, sound: false, location: { lat: 39.1638, lon: -89.7674, label: 'Litchfield, IL 62056' } }))
-    })
+    // The widest window starts from a saved Zen mode, which should open as the Minimal theme.
+    await ctx3.addInitScript((old) => {
+      localStorage.setItem('wheel-meal:settings:v1', JSON.stringify({ wheelSize: 12, sound: false, location: { lat: 39.1638, lon: -89.7674, label: 'Litchfield, IL 62056' }, ...(old ? { theme: 'zen' } : {}) }))
+    }, w === 1920)
     const page3 = await ctx3.newPage()
     page3.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
     const tag = 'desktop-' + w
@@ -217,6 +241,7 @@ try {
     await page3.goto(pathToFileURL(path.resolve(src)).href)
     await page3.getByRole('button', { name: 'Spin', exact: true }).waitFor()
     await page3.evaluate(() => document.fonts.ready)
+    if (w === 1920 && (await page3.evaluate(() => document.documentElement.dataset.skin)) !== 'minimal') errors.push('a saved Zen mode should open as the Minimal theme')
     await page3.waitForTimeout(600)
     await page3.screenshot({ path: path.join(outDir, '17-' + tag + '-anime.png') })
     await wide('wheel')
@@ -241,10 +266,17 @@ try {
       await page3.waitForTimeout(500)
       await page3.screenshot({ path: path.join(outDir, '20-' + tag + '-anime-settings.png') })
       await page3.getByRole('button', { name: 'Close' }).click()
-      await page3.getByRole('radio', { name: 'Zen' }).click()
-      await page3.waitForTimeout(900)
-      await page3.screenshot({ path: path.join(outDir, '21-' + tag + '-zen-pick.png') })
-      await wide('zen')
+    }
+    if (w !== 1920) {
+      for (const [name, id] of [['Pastel', 'pastel'], ['Midnight', 'midnight'], ['City Pop', 'citypop'], ['Minimal', 'minimal']]) {
+        await page3.getByRole('button', { name: 'Settings' }).click()
+        await page3.getByRole('radio', { name: new RegExp('^' + name) }).click()
+        await page3.waitForTimeout(250)
+        await page3.getByRole('button', { name: 'Close' }).click()
+        await page3.waitForTimeout(900)
+        await page3.screenshot({ path: path.join(outDir, '21-' + tag + '-' + id + '-pick.png') })
+        await wide(name)
+      }
     }
     await ctx3.close()
   }

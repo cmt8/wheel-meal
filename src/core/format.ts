@@ -1,4 +1,4 @@
-import type { DoorDash, Place } from './types'
+import type { Place } from './types'
 
 export const METERS_PER_MILE = 1609.344
 
@@ -18,12 +18,6 @@ export function openText(openNow: boolean | null): string {
   if (openNow === true) return 'Open now'
   if (openNow === false) return 'Closed now'
   return 'Hours not listed'
-}
-
-export function doorDashText(doorDash: DoorDash): string {
-  if (doorDash === 'listed') return 'DoorDash page on the map'
-  if (doorDash === 'likely') return 'Likely on DoorDash'
-  return 'Not known to be on DoorDash'
 }
 
 export function placeSummary(place: Place): string {

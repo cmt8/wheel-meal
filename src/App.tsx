@@ -6,16 +6,15 @@ import karaIdle from './assets/kara_idle.svg'
 import karaPout from './assets/kara_pout.svg'
 import karaSleepy from './assets/kara_sleepy.svg'
 import karaSpin from './assets/kara_spin.svg'
-import sealUrl from './assets/seal.svg'
 import { applyFilter } from './core/filter'
-import { doorDashText, formatDistance, milesToMeters, openText } from './core/format'
+import { formatDistance, milesToMeters, openText } from './core/format'
 import { loadSiteConfig } from './core/config'
 import { LookupError, fetchNearby, geocodeZip, labelFor } from './core/osm'
 import { parseQuery } from './core/parser'
 import { HISTORY_LIMIT, RADIUS_CHOICES, WHEEL_MAX, loadSettings, saveSettings, wheelCount } from './core/storage'
 import { newestVideosUrl, REVIEWERS, reviewSearchUrl } from './core/reviews'
 import { findReview, playerUrl, type ReviewLookup } from './core/youtube'
-import type { GeoPoint, Place, Settings } from './core/types'
+import { THEMES, themeInfo, type GeoPoint, type Place, type Settings } from './core/types'
 import { QUICK_WEIGHT, pickWinner, sampleWeighted } from './core/wheel'
 import { Wheel, type WheelHandle } from './ui/Wheel'
 import { playTick, playWin, unlockSound } from './ui/sound'
@@ -166,13 +165,15 @@ export default function App() {
   const lastBuzz = useRef(0)
 
   const { theme, location, radiusMiles, wheelSize } = settings
+  const family = themeInfo(theme).family
   const update = useCallback((patch: Partial<Settings>) => setSettings((s) => ({ ...s, ...patch })), [])
 
   useEffect(() => saveSettings(settings), [settings])
   useEffect(() => {
-    document.documentElement.dataset.theme = theme
-    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', theme === 'zen' ? '#F3EEE3' : '#FFE3EF')
-  }, [theme])
+    document.documentElement.dataset.theme = family
+    document.documentElement.dataset.skin = theme
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeInfo(theme).chrome)
+  }, [theme, family])
 
   // The filter text settles for a moment before it is applied.
   useEffect(() => {
@@ -235,13 +236,13 @@ export default function App() {
     setWinner(picked)
     setLastPick(picked.name)
     setReviewPlace(picked.name)
-    if (settings.sound) playWin(theme)
+    if (settings.sound) playWin(family)
     if (settings.haptics) buzz([45, 70, 45, 70, 110])
     setSettings((s) => ({
       ...s,
       history: [{ name: picked.name, emoji: picked.emoji, at: Date.now() }, ...s.history].slice(0, HISTORY_LIMIT),
     }))
-  }, [spinning, wheel, settings.sound, settings.haptics, theme])
+  }, [spinning, wheel, settings.sound, settings.haptics, family])
 
   // "Spin again" removes the pick, deals a new wheel, then spins it.
   useEffect(() => {
@@ -263,14 +264,14 @@ export default function App() {
   // further apart as the wheel slows. Browsers without vibration simply do nothing.
   const onTick = useCallback(
     (slow: boolean) => {
-      if (settings.sound) playTick(theme)
+      if (settings.sound) playTick(family)
       if (!settings.haptics) return
       const now = performance.now()
       if (now - lastBuzz.current < BUZZ_GAP_MS) return
       lastBuzz.current = now
       buzz(slow ? 16 : 9)
     },
-    [settings.sound, settings.haptics, theme],
+    [settings.sound, settings.haptics, family],
   )
 
   const setPlace = (point: GeoPoint) => {
@@ -343,10 +344,10 @@ export default function App() {
       ? "You've turned down every place on the list."
       : filtered
         ? 'Nothing nearby matches that filter.'
-        : `No places likely on DoorDash within ${radiusMiles} mi.`
+        : `No places within ${radiusMiles} mi.`
     pose = karaPout
   } else if (spinning) {
-    status = theme === 'zen' ? 'Breathe in.' : 'Spinning…'
+    status = 'Spinning…'
     pose = karaSpin
   } else if (winner) {
     status = ''
@@ -406,8 +407,7 @@ export default function App() {
     <div className="app">
       <header className="top">
         <h1 className="wordmark">
-          {theme === 'zen' && <img className="wordmark-seal" src={sealUrl} alt="" />}
-          {theme === 'anime' ? (
+          {family === 'anime' ? (
             <span className="wm-logo">
               <span className="wm-back" aria-hidden="true">Wheel Meal</span>
               <span className="wm-front">Wheel Meal</span>
@@ -418,13 +418,6 @@ export default function App() {
           )}
         </h1>
         <div className="top-actions">
-          <div className="mode-switch" role="radiogroup" aria-label="Mode">
-            {(['anime', 'zen'] as const).map((m) => (
-              <button key={m} role="radio" aria-checked={theme === m} className={theme === m ? 'on' : ''} onClick={() => update({ theme: m })}>
-                {m === 'anime' ? 'Anime' : 'Zen'}
-              </button>
-            ))}
-          </div>
           <button className="icon-btn" aria-label="Settings" onClick={() => setSheet('settings')}>
             {Icon.gear}
           </button>
@@ -471,7 +464,7 @@ export default function App() {
       <main className="stage">
         {winner && !spinning && (
           <div className="stage-fx" aria-hidden="true">
-            {theme === 'anime' ? (
+            {family === 'anime' ? (
               <>
                 <span className="fx-rays" />
                 <span className="fx-sparks">
@@ -489,7 +482,7 @@ export default function App() {
           </div>
         )}
         <div className={'wheel-wrap' + (wheel.length === 0 ? ' is-empty' : '') + (load === 'loading' ? ' is-loading' : '')}>
-          <Wheel ref={wheelRef} places={wheel} theme={theme} onTick={onTick} />
+          <Wheel ref={wheelRef} places={wheel} theme={family} onTick={onTick} />
         </div>
         <button
           className={'reviews-tab' + (reviewsOpen ? ' open' : '')}
@@ -505,13 +498,13 @@ export default function App() {
 
       <div className="side">
       <footer className="dock">
-        {theme === 'anime' && <img className="kara" src={pose} alt="Kara, the hostess" />}
+        {family === 'anime' && <img className="kara" src={pose} alt="Kara, the hostess" />}
         <div className="dock-main">
           <div className={'status' + (showPick ? ' pick' : '')} aria-live="polite">
-            {theme === 'anime' && <span className="status-name" aria-hidden="true">Kara</span>}
+            {family === 'anime' && <span className="status-name" aria-hidden="true">Kara</span>}
             {showPick ? (
               <>
-                <span className="pick-kicker">{theme === 'zen' ? 'The wheel settled on' : 'The wheel picked'}</span>
+                <span className="pick-kicker">The wheel picked</span>
                 <strong className="pick-name"><span>{winner.name}</span></strong>
                 <span className="pick-meta">
                   {winner.emoji} {winner.categoryLabel} · {formatDistance(winner.distanceM)} ·{' '}
@@ -537,13 +530,12 @@ export default function App() {
               )
             ) : showPick ? (
               <>
-                <a className="primary link pick-go" href={winner.links.doordash} target="_blank" rel="noopener noreferrer">Open in DoorDash</a>
-                <button className="secondary" onClick={spinAgain}>{theme === 'zen' ? 'Once More' : 'Spin Again'}</button>
+                <button className="primary pick-go" onClick={spinAgain}>Spin Again</button>
               </>
             ) : (
               <>
                 <button className="primary spin" onClick={() => void spin()} disabled={!canSpin}>
-                  {theme === 'zen' ? 'Let Go' : 'Spin'}
+                  Spin
                 </button>
                 {candidates.length > wheel.length && (
                   <button className="secondary" onClick={() => { setWheel(deal(candidates, dealt)); setWinner(null) }} disabled={!canSpin}>
@@ -560,7 +552,6 @@ export default function App() {
         <div className="pick-more">
           <p className="pick-sub">
             {[
-              doorDashText(winner.doorDash),
               winner.address,
               winner.locationsNearby > 1 ? `${winner.locationsNearby} locations nearby, this is the closest` : '',
             ]
@@ -677,7 +668,7 @@ export default function App() {
       </section>
       <p className="credit">
         Places from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a>
-        {total > 0 && load === 'ok' ? ` · ${total} likely on DoorDash nearby` : ''}
+        {total > 0 && load === 'ok' ? ` · ${total} places nearby` : ''}
       </p>
 
       {(sheet === 'location' || (needsLocation && sheet !== 'settings')) && (
@@ -705,6 +696,22 @@ export default function App() {
 
       {sheet === 'settings' && (
         <BottomSheet title="Settings" onClose={() => setSheet('none')}>
+          <div className="field">
+            <div className="field-label">Theme</div>
+            <div className="theme-grid" role="radiogroup" aria-label="Theme">
+              {THEMES.map((t) => (
+                <button key={t.id} role="radio" aria-checked={theme === t.id} className={'theme-card' + (theme === t.id ? ' on' : '')} onClick={() => update({ theme: t.id })}>
+                  <span className="theme-swatch" aria-hidden="true">
+                    {t.swatch.map((c) => (
+                      <i key={c} style={{ background: c }} />
+                    ))}
+                  </span>
+                  <span className="theme-name">{t.name}</span>
+                  <span className="theme-note">{t.note}</span>
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="field">
             <label className="field-label" htmlFor="wheel-size">Places on the wheel</label>
             <div className="zip">

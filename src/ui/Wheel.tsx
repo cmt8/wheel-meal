@@ -1,8 +1,7 @@
 import { forwardRef, useImperativeHandle, useRef } from 'react'
-import ensoUrl from '../assets/enso.png'
 import heartUrl from '../assets/hub_heart.svg'
 import starUrl from '../assets/pointer_star.svg'
-import type { Place, ThemeId } from '../core/types'
+import type { Place, ThemeFamily } from '../core/types'
 import { normalizeDeg, targetRotation, ticksCrossed } from '../core/wheel'
 
 export interface WheelHandle {
@@ -12,14 +11,14 @@ export interface WheelHandle {
 
 interface Props {
   places: Place[]
-  theme: ThemeId
+  theme: ThemeFamily
   /** Called each time a wedge boundary passes the pointer. `slow` is true near the end of a spin. */
   onTick?: (slow: boolean) => void
 }
 
-// Cel paint: flat, saturated and a little warm, with a deep navy line.
-const CANDY = ['#F2508F', '#FFD23C', '#38B6E6', '#FFF6E0', '#5FD6BC', '#9C7CEC']
-const INK = '#1B1740'
+// The wheel's paint comes from the theme: six wedge colours, a line colour, a rim and a hub.
+const CANDY = ['var(--w1)', 'var(--w2)', 'var(--w3)', 'var(--w4)', 'var(--w5)', 'var(--w6)']
+const INK = 'var(--wheel-ink)'
 
 const reducedMotion = () =>
   typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -106,8 +105,8 @@ export const Wheel = forwardRef<WheelHandle, Props>(function Wheel({ places, the
 
   const a = n > 0 ? 360 / n : 360
   // Names shrink as the wedges get thinner, and are left off once they would be too small to read.
-  const baseFont = theme === 'zen' ? (n <= 6 ? 8 : n <= 8 ? 7.4 : n <= 10 ? 6.6 : 6) : n <= 6 ? 9.6 : n <= 8 ? 8.6 : n <= 10 ? 7.6 : 6.9
-  const fontSize = Math.min(baseFont, (theme === 'zen' ? 194 : 262) / Math.max(n, 1))
+  const baseFont = theme === 'zen' ? (n <= 6 ? 8.6 : n <= 8 ? 7.8 : n <= 10 ? 7 : 6.4) : n <= 6 ? 9.6 : n <= 8 ? 8.6 : n <= 10 ? 7.6 : 6.9
+  const fontSize = Math.min(baseFont, (theme === 'zen' ? 250 : 262) / Math.max(n, 1))
   const showLabels = fontSize >= 2.2
   const wedgeStroke = n <= 16 ? 1.8 : Math.max(0.25, (1.8 * 16) / n)
   const dots = Math.min(Math.max(n, 6) * 2, 48)
@@ -116,15 +115,15 @@ export const Wheel = forwardRef<WheelHandle, Props>(function Wheel({ places, the
     <svg className="wheel" viewBox="-110 -122 220 236" role="img" aria-label={`Wheel with ${n} places`}>
       {theme === 'anime' ? (
         <>
-          <circle cx="0" cy="6" r="99" fill={INK} />
+          <circle cx="0" cy="6" r="99" style={{ fill: 'var(--wheel-base)' }} />
           <g ref={group} transform={`rotate(${rotation.current})`}>
             {n <= 1 ? (
-              <circle r="96" fill={CANDY[0]} />
+              <circle r="96" style={{ fill: CANDY[0] }} />
             ) : (
               places.map((p, i) => {
                 let fill = CANDY[i % CANDY.length]
                 if (i === n - 1 && fill === CANDY[0]) fill = CANDY[3]
-                return <path key={p.id} d={wedgePath(i, n, 96)} fill={fill} stroke={INK} strokeWidth={wedgeStroke} strokeLinejoin="round" />
+                return <path key={p.id} d={wedgePath(i, n, 96)} style={{ fill, stroke: INK }} strokeWidth={wedgeStroke} strokeLinejoin="round" />
               })
             )}
             {showLabels && places.map((p, i) => {
@@ -146,14 +145,14 @@ export const Wheel = forwardRef<WheelHandle, Props>(function Wheel({ places, the
                 </text>
               )
             })}
-            <circle r="96" fill="none" stroke={INK} strokeWidth="5.5" />
-            <circle r="96" fill="none" stroke="#FFF6E0" strokeWidth="1.6" />
+            <circle r="96" fill="none" style={{ stroke: 'var(--wheel-base)' }} strokeWidth="5.5" />
+            <circle r="96" fill="none" style={{ stroke: 'var(--wheel-rim)' }} strokeWidth="1.6" />
             {Array.from({ length: dots }, (_, i) => {
               const [x, y] = polar((i * 360) / dots, 96)
-              return <circle key={i} cx={x} cy={y} r="1.9" fill={i % 2 ? '#FFD23C' : '#FFF6E0'} stroke={INK} strokeWidth="0.7" />
+              return <circle key={i} cx={x} cy={y} r="1.9" style={{ fill: i % 2 ? 'var(--wheel-dot)' : 'var(--wheel-rim)', stroke: 'var(--wheel-base)' }} strokeWidth="0.7" />
             })}
           </g>
-          <circle r="17" fill="#FFF6E0" stroke={INK} strokeWidth="3.2" />
+          <circle r="17" style={{ fill: 'var(--wheel-hub)', stroke: 'var(--wheel-base)' }} strokeWidth="3.2" />
           <image href={heartUrl} x="-12" y="-10.4" width="24" height="22.4" />
           <g ref={pointer} className="wheel-pointer">
             <image href={starUrl} x="-17" y="-121" width="34" height="38.5" />
@@ -162,21 +161,21 @@ export const Wheel = forwardRef<WheelHandle, Props>(function Wheel({ places, the
       ) : (
         <>
           <g ref={group} transform={`rotate(${rotation.current})`}>
-            <image href={ensoUrl} x="-104" y="-104" width="208" height="208" />
+            <circle r="96" fill="none" style={{ stroke: 'var(--ink)' }} strokeWidth="0.7" />
             {n > 1 &&
               places.map((p, i) => {
-                const [x1, y1] = polar(i * a, 20)
-                const [x2, y2] = polar(i * a, 66)
-                return <line key={p.id} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#1F1D1A" strokeOpacity="0.16" strokeWidth={n <= 40 ? 0.5 : 0.25} />
+                const [x1, y1] = polar(i * a, 14)
+                const [x2, y2] = polar(i * a, 96)
+                return <line key={p.id} x1={x1} y1={y1} x2={x2} y2={y2} style={{ stroke: 'var(--ink)' }} strokeOpacity="0.22" strokeWidth={n <= 40 ? 0.5 : 0.25} />
               })}
             {showLabels && places.map((p, i) => {
-              const label = fitLabel(p.name, fontSize, 46, 0.5)
+              const label = fitLabel(p.name, fontSize, 64, 0.5)
               return (
                 <text
                   key={p.id}
                   className="wheel-label"
                   transform={`rotate(${(i + 0.5) * a - 90})`}
-                  x="66"
+                  x="89"
                   y="0"
                   textAnchor="end"
                   dominantBaseline="central"
@@ -189,10 +188,9 @@ export const Wheel = forwardRef<WheelHandle, Props>(function Wheel({ places, the
               )
             })}
           </g>
-          <circle r="2.2" fill="#1F1D1A" />
+          <circle r="2" style={{ fill: 'var(--ink)' }} />
           <g ref={pointer} className="wheel-pointer">
-            <line x1="0" y1="-112" x2="0" y2="-97" stroke="#C0392B" strokeWidth="1.1" strokeLinecap="round" />
-            <circle cx="0" cy="-93" r="3.6" fill="#C0392B" />
+            <path d="M-4.2 -110 L4.2 -110 L0 -99 Z" style={{ fill: 'var(--ink)' }} />
           </g>
         </>
       )}

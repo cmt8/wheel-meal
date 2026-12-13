@@ -1,19 +1,21 @@
 # Wheel Meal
 
 A web app made for a phone's browser first, with a wider layout for a desktop window. It finds
-places to eat near you, lets you filter in plain words, spins a wheel and opens the pick in
-DoorDash. Anime mode is the default, drawn like a 90s cel-anime title card; Zen is the other
-mode. Nothing runs on a server: the place lookup and the filters run in the browser.
+places to eat near you, lets you filter in plain words and spins a wheel to pick one. It comes
+in five themes, chosen in Settings. Nothing runs on a server: the place lookup and the filters
+run in the browser.
 
 ## How it behaves
 
 - The lookup takes every named fast food place, restaurant, cafe, ice cream shop and bakery
   that OpenStreetMap has within the radius. A place that is not on that map cannot appear.
-- DoorDash is the only delivery app the page links to, and the wheel keeps to places that are
-  likely on it. DoorDash has no lookup a web page can ask, so this is judged from the map: a
-  place stays when its map entry points at DoorDash, when it is fast food or a chain, or when
-  it is tagged as delivering. A place with none of these signs is left off, even if it is in
-  fact on DoorDash.
+- Every one of those places can go on the wheel, restaurants and fast food alike. The page does
+  not link to or ask about any delivery app.
+- Settings has the theme picker. Classic is the default: a 90s cel-anime title card. Pastel is
+  the same drawing in soft colours with a thin line. Midnight is dark, with chrome type and a
+  neon underglow, after late-90s street racing. City Pop is a coral sunset over a teal sea.
+  Minimal is plain: one typeface, hairlines, no mascot. A theme is a set of colour variables
+  (`html[data-skin=...]` in `src/styles.css`) over one of two page designs.
 - The wheel holds as many places as Settings says: any number, or All. When the list is longer
   than the wheel, fast food, chains and places tagged for delivery are three times as likely to
   be dealt as the rest. Past about 120 wedges the names are left off the wheel.
@@ -50,8 +52,7 @@ browsers show it as plain text. Opening it as a file in a desktop browser works.
   or stays quiet for four seconds, and the first good answer wins. When none answers, the page
   lists what each server said, with no location in it.
 - Zippopotam.us, then OpenStreetMap's Nominatim, to turn a US zip code into a spot on the map.
-- Links out to DoorDash, Google Maps and YouTube. When the map entry gives the place's own
-  DoorDash page the pick opens there; otherwise it opens a DoorDash search for the place's name.
+- Links out to Google Maps, the place's own website when the map gives one, and YouTube.
 
 The reviews panel covers two channels: Reviewbrah is TheReportOfTheWeek
 (`@TheReportOfTheWeek`), and Wayne mode is Wayne Dang (`@DangItsWayne`).
@@ -86,11 +87,11 @@ screenshots; `tools/sitecheck.mjs` checks the failed-lookup screen and `config.j
 
 ## Not yet tried on a real device
 
-Location on a phone, the DoorDash search link and the feel of the vibration have not
+Location on a phone and the feel of the vibration have not
 been tried on a real device. The map lookup and the YouTube search and player have been tried
 on the live page in a desktop-class browser.
 
 ## Credits
 
 Place data © OpenStreetMap contributors (ODbL). Typefaces: Dela Gothic One, Mochiy Pop One, Zen Maru
-Gothic and Shippori Mincho B1, each under the SIL Open Font License (see `licenses/`).
+Gothic and Jost, each under the SIL Open Font License (see `licenses/`).
