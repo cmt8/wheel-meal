@@ -157,10 +157,10 @@ export default function App() {
   const [reviewPlace, setReviewPlace] = useState<string | null>(null)
   const [review, setReview] = useState<ReviewLookup | 'loading' | null>(null)
   // The titles of the reviewer's videos. A review plays only when one of them names the place.
-  const [channel, setChannel] = useState<ChannelState | null>(null)
+  const [channel, setChannel] = useState<(ChannelState & { of: string }) | null>(null)
   const [reviewRetry, setReviewRetry] = useState(0)
-  // The review now playing. It stays put while more of the channel's titles arrive.
-  const playing = useRef<{ who: string; video: ReviewVideo } | null>(null)
+  // The review found for a channel and place. It stays put while more of the channel's titles arrive.
+  const playing = useRef(new Map<string, ReviewVideo>())
   const [sheet, setSheet] = useState<Sheet>('none')
   const [reviewsOpen, setReviewsOpen] = useState(false)
   // After a spin the reviewer pops out and says a line about the pick. It leaves by itself.
@@ -398,13 +398,17 @@ export default function App() {
       setChannel(null)
       return
     }
-    return watchChannel(reviewer, youtubeKey, setChannel)
+    const of = reviewer.channelId
+    return watchChannel(reviewer, youtubeKey, (state) => setChannel({ ...state, of }))
   }, [reviewer, youtubeKey, reviewsOpen, placesReady, reviewRetry])
 
-  const videos = channel ? channel.videos : null
+  // Titles count only for the channel they were read from. Right after Wayne mode is switched,
+  // the other channel's titles are still here for a moment and must not be matched.
+  const ours = channel && channel.of === reviewer.channelId ? channel : null
+  const videos = ours ? ours.videos : null
   const brandOf = useMemo(() => new Map(all.map((p) => [p.name, p.brand])), [all])
-  const channelDone = channel?.done ?? false
-  const channelFailed = channel?.failed
+  const channelDone = ours?.done ?? false
+  const channelFailed = ours?.failed
   // The videos about the chosen place, as far as the channel has been read.
   const matches = useMemo(
     () => (videos && reviewPlace ? reviewsOf(videos, reviewPlace, brandOf.get(reviewPlace)) : []),
@@ -419,8 +423,9 @@ export default function App() {
       return
     }
     const who = `${reviewer.channelId}|${reviewPlace}`
-    if (playing.current?.who === who) {
-      setReview({ kind: 'found', video: playing.current.video })
+    const kept = playing.current.get(who)
+    if (kept) {
+      setReview({ kind: 'found', video: kept })
       return
     }
     if (matches.length === 0) {
@@ -432,7 +437,7 @@ export default function App() {
     setReview('loading')
     void pickReview(matches, youtubeKey).then((found) => {
       if (!current) return
-      if (found.kind === 'found') playing.current = { who, video: found.video }
+      if (found.kind === 'found') playing.current.set(who, found.video)
       setReview(found.kind === 'none' && !channelDone && !channelFailed ? 'loading' : found)
     })
     return () => {

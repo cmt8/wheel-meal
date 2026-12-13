@@ -39,6 +39,8 @@ try {
         const q = new URL(url)
         searches.push('list ' + q.searchParams.get('key') + ' ' + q.searchParams.get('playlistId') + ' ' + (q.searchParams.get('pageToken') ?? 'first'))
         const item = (videoId, title) => ({ snippet: { title, resourceId: { videoId } } })
+        // The other channel has one video of its own about Taco Bell.
+        if (q.searchParams.get('playlistId') !== 'UUeR0n8d3ShTn_yrMhpwyE1Q') return json({ items: [item('WAYNEvid001', 'Taco Bell New Menu Tried')] })
         if (!q.searchParams.get('pageToken')) {
           return json({ nextPageToken: 'PAGE2', items: [item('TESTvideo03', 'Sample Pizza Chain Review'), item('TESTvideo02', 'Taco Bell Review in 30 Seconds'), item('TESTvideo04', 'The Best Teriyaki Bowl')] })
         }
@@ -138,6 +140,20 @@ try {
           const title = await page.locator('.reviews-video-title').innerText()
           if (title !== 'Taco Bell Sample Menu Review') problems.push('the title under the player is "' + title + '"')
           if ((await page.locator('.reviews-pick').count()) !== 1) problems.push('the link to more reviews is missing beside a found review')
+          // Switching Wayne mode with the panel open swaps the video for the other channel's own, and back.
+          const plays = async (id, who) => {
+            await page.locator('.reviews-player iframe[src$="/embed/' + id + '"]').waitFor({ timeout: 8000 }).catch(async () => problems.push(who + ' mode plays ' + (await page.locator('.reviews-player iframe').getAttribute('src').catch(() => 'nothing'))))
+            const heading = await page.locator('.reviews h2').innerText()
+            if (!heading.startsWith(who)) problems.push('the panel is headed "' + heading + '" in ' + who + ' mode')
+          }
+          await page.getByRole('switch', { name: 'Wayne mode' }).click()
+          await plays('WAYNEvid001', 'Wayne Dang')
+          await page.waitForTimeout(600)
+          await plays('WAYNEvid001', 'Wayne Dang')
+          await page.getByRole('switch', { name: 'Wayne mode' }).click()
+          await plays('TESTvideo01', 'Reviewbrah')
+          await page.waitForTimeout(600)
+          await plays('TESTvideo01', 'Reviewbrah')
         } else {
           await page.getByText('No review of ' + place + ' on this channel.').waitFor({ timeout: 10000 })
           if (await page.locator('.reviews-player iframe').count()) problems.push('a video plays for ' + place + ', which no title names')
@@ -169,8 +185,8 @@ try {
       if (second === pick) problems.push('Spin Again picked the same place')
       await page.waitForTimeout(500)
       await checkPanel(second, 2)
-      const lists = searches.filter((line) => line.startsWith('list '))
-      const details = searches.filter((line) => line.startsWith('details '))
+      const lists = searches.filter((line) => line.startsWith('list ') && line.includes(LIST))
+      const details = searches.filter((line) => line.startsWith('details ') && !line.includes('WAYNE'))
       if (lists.length !== 2) problems.push('the channel list was read ' + lists.length + ' times in pages, not 2')
       if (details.length !== 1 || details[0] !== 'details ' + KEY + ' TESTvideo02,TESTvideo01') problems.push('the playable check asked: ' + JSON.stringify(details))
       // Opening the page again shows the same places at once, without asking a map server.
@@ -180,7 +196,7 @@ try {
       await page.waitForTimeout(1500)
       if ((await page.locator('.wheel-wrap.is-empty').count()) > 0) problems.push('the wheel is empty after a reload')
       if (asked.length !== mapAsks) problems.push('a map server was asked again on a reload: ' + JSON.stringify(asked.slice(mapAsks)))
-      if (searches.filter((line) => line.startsWith('list ')).length !== 2) problems.push('the channel list was read again on a reload')
+      if (searches.filter((line) => line.startsWith('list ') && line.includes(LIST)).length !== 2) problems.push('the channel list was read again on a reload')
       console.log('map servers asked:', JSON.stringify(asked))
       const stored = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('wheel-meal:')))
       console.log('stored:', JSON.stringify(stored))
