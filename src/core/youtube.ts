@@ -6,6 +6,10 @@
  * every video on the channel once, keeps them for a week, and plays a video only when its title
  * names the place's chain. A place with no such title gets no video.
  *
+ * The titles arrive a page at a time, newest first, and each page is handed on as it arrives, so
+ * a match can play before the whole channel has been read. Every request has a time limit and so
+ * does the whole read, so a search always ends: with a video, with "no review", or with a reason.
+ *
  * The key is sent only to Google's API addresses below.
  */
 import { CATEGORIES } from './foodbook'
@@ -28,8 +32,17 @@ export type ReviewLookup =
   /** Google turned the key down, or its daily allowance is used up. */
   | { kind: 'refused' }
   | { kind: 'unreachable' }
+  /** YouTube answered, but too slowly to finish in the time allowed. */
+  | { kind: 'slow' }
 
-export type ChannelLoad = { kind: 'ready'; videos: ChannelVideo[] } | { kind: 'refused' } | { kind: 'unreachable' }
+export type ChannelFailure = 'refused' | 'unreachable' | 'slow'
+
+/** How far the reading of a channel has got. `videos` grows until `done`, or stops at `failed`. */
+export interface ChannelState {
+  videos: ChannelVideo[]
+  done: boolean
+  failed?: ChannelFailure
+}
 
 const API = 'https://www.googleapis.com/youtube/v3'
 const OLD_CACHE_KEY = 'wheel-meal:reviews:v1'
@@ -41,6 +54,10 @@ const MAX_PAGES = 60
 const CHECK_LIMIT = 25
 /** Shorter videos are clips, not reviews. One is played only when the channel has nothing longer. */
 const FULL_VIDEO_SECONDS = 120
+/** One request that has not answered this soon is dropped and asked once more. */
+const REQUEST_MS = 6_000
+/** The whole read of a channel stops after this long. What it has read is kept for the next try. */
+const READ_LIMIT_MS = 30_000
 
 /** Every channel has a list of all its uploads. Its id is the channel's id with "UU" in front. */
 export function uploadsPlaylistId(channelId: string): string {
@@ -198,7 +215,6 @@ export function choosePlayable(matches: ReviewVideo[], details: Record<string, V
 const withNorm = (v: ReviewVideo): ChannelVideo => ({ ...v, norm: normalize(v.title) })
 
 const loaded = new Map<string, { at: number; videos: ChannelVideo[] }>()
-const loading = new Map<string, Promise<ChannelLoad>>()
 
 function readChannel(channelId: string, now: number): ChannelVideo[] | null {
   const fresh = (at: number) => now - at < CACHE_DAYS * 86_400_000
@@ -228,51 +244,125 @@ function keepChannel(channelId: string, videos: ChannelVideo[], now: number): vo
   }
 }
 
-async function ask(url: string): Promise<{ kind: 'ok'; body: unknown } | { kind: 'refused' } | { kind: 'unreachable' }> {
-  let response: Response
+type Answer = { kind: 'ok'; body: unknown } | { kind: 'refused' } | { kind: 'unreachable' } | { kind: 'slow' }
+
+export interface ReadOptions {
+  fetchFn?: typeof fetch
+  requestMs?: number
+  limitMs?: number
+}
+
+async function askOnce(url: string, fetchFn: typeof fetch, requestMs: number): Promise<Answer> {
+  const abort = new AbortController()
+  let ranOut = false
+  const timer = setTimeout(() => {
+    ranOut = true
+    abort.abort()
+  }, requestMs)
   try {
-    response = await fetch(url)
-  } catch {
-    return { kind: 'unreachable' }
-  }
-  if (response.status === 400 || response.status === 401 || response.status === 403) return { kind: 'refused' }
-  if (!response.ok) return { kind: 'unreachable' }
-  try {
+    const response = await fetchFn(url, { signal: abort.signal })
+    if (response.status === 400 || response.status === 401 || response.status === 403) return { kind: 'refused' }
+    if (!response.ok) return { kind: 'unreachable' }
     return { kind: 'ok', body: await response.json() }
   } catch {
-    return { kind: 'unreachable' }
+    return { kind: ranOut ? 'slow' : 'unreachable' }
+  } finally {
+    clearTimeout(timer)
   }
 }
 
-async function readAllUploads(channelId: string, key: string, now: number): Promise<ChannelLoad> {
-  const videos: ChannelVideo[] = []
-  let token: string | undefined
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const answer = await ask(buildUploadsUrl(channelId, key, token))
-    if (answer.kind !== 'ok') return answer
-    const { videos: found, next } = parseUploads(answer.body)
-    videos.push(...found.map(withNorm))
-    if (!next) break
-    token = next
+/** One question to YouTube. No answer in time, or a broken one, is asked a second time. */
+async function ask(url: string, options: ReadOptions = {}): Promise<Answer> {
+  const fetchFn = options.fetchFn ?? ((input: RequestInfo | URL, init?: RequestInit) => fetch(input, init))
+  const requestMs = options.requestMs ?? REQUEST_MS
+  const first = await askOnce(url, fetchFn, requestMs)
+  return first.kind === 'unreachable' || first.kind === 'slow' ? askOnce(url, fetchFn, requestMs) : first
+}
+
+interface Reading {
+  videos: ChannelVideo[]
+  /** Where the next page starts. Kept after a failure so the next try carries on from there. */
+  token?: string
+  pages: number
+  running: boolean
+  failed?: ChannelFailure
+  listeners: Set<(state: ChannelState) => void>
+}
+
+const readings = new Map<string, Reading>()
+
+const stateOf = (r: Reading, done = false): ChannelState => ({ videos: r.videos, done, failed: r.failed })
+
+async function read(channelId: string, key: string, r: Reading, options: ReadOptions): Promise<void> {
+  const tell = (done = false) => {
+    const state = stateOf(r, done)
+    for (const listener of [...r.listeners]) listener(state)
   }
-  keepChannel(channelId, videos, now)
-  return { kind: 'ready', videos }
+  const limitMs = options.limitMs ?? READ_LIMIT_MS
+  const started = Date.now()
+  r.running = true
+  r.failed = undefined
+  while (r.pages < MAX_PAGES) {
+    if (Date.now() - started > limitMs) {
+      r.failed = 'slow'
+      break
+    }
+    const answer = await ask(buildUploadsUrl(channelId, key, r.token), options)
+    if (answer.kind !== 'ok') {
+      r.failed = Date.now() - started > limitMs ? 'slow' : answer.kind
+      break
+    }
+    const { videos, next } = parseUploads(answer.body)
+    r.videos = [...r.videos, ...videos.map(withNorm)]
+    r.pages++
+    r.token = next ?? undefined
+    if (!next) break
+    tell()
+  }
+  r.running = false
+  if (r.failed) {
+    tell()
+    return
+  }
+  keepChannel(channelId, r.videos, Date.now())
+  readings.delete(channelId)
+  tell(true)
 }
 
 /**
- * Every video title on the reviewer's channel, newest first. Reading them costs a small part of
- * the key's daily allowance, so the list is kept for a week.
+ * Follows the reading of the reviewer's channel. The listener is told at once what is known, then
+ * after every page, newest videos first, until the list is complete or the read fails. A complete
+ * list is kept for a week, since reading it costs a small part of the key's daily allowance.
+ * Returns a function that stops the telling. The read itself goes on, for whoever asks next.
  */
-export function loadChannel(reviewer: Reviewer, key: string, now = Date.now()): Promise<ChannelLoad> {
+export function watchChannel(
+  reviewer: Reviewer,
+  key: string,
+  listener: (state: ChannelState) => void,
+  options: ReadOptions = {},
+): () => void {
   const id = reviewer.channelId
-  const kept = readChannel(id, now)
-  if (kept) return Promise.resolve({ kind: 'ready', videos: kept })
-  let running = loading.get(id)
-  if (!running) {
-    running = readAllUploads(id, key, now).finally(() => loading.delete(id))
-    loading.set(id, running)
+  const kept = readChannel(id, Date.now())
+  if (kept) {
+    listener({ videos: kept, done: true })
+    return () => {}
   }
-  return running
+  let r = readings.get(id)
+  if (!r) {
+    r = { videos: [], pages: 0, running: false, listeners: new Set() }
+    readings.set(id, r)
+  }
+  r.listeners.add(listener)
+  if (r.running) listener(stateOf(r))
+  else {
+    r.failed = undefined
+    listener(stateOf(r))
+    void read(id, key, r, options)
+  }
+  const reading = r
+  return () => {
+    reading.listeners.delete(listener)
+  }
 }
 
 const chosen = new Map<string, ReviewVideo | null>()
@@ -281,7 +371,7 @@ const chosen = new Map<string, ReviewVideo | null>()
  * The video to play for a place, or none. `matches` comes from reviewsOf, so every candidate is
  * already about the place. This only asks YouTube which of them can play on another site.
  */
-export async function pickReview(matches: ReviewVideo[], key: string): Promise<ReviewLookup> {
+export async function pickReview(matches: ReviewVideo[], key: string, options: ReadOptions = {}): Promise<ReviewLookup> {
   const candidates = matches.slice(0, CHECK_LIMIT)
   if (!candidates.length) return { kind: 'none' }
   const slot = candidates.map((v) => v.id).join(',')
@@ -289,7 +379,7 @@ export async function pickReview(matches: ReviewVideo[], key: string): Promise<R
     const video = chosen.get(slot)
     return video ? { kind: 'found', video } : { kind: 'none' }
   }
-  const answer = await ask(buildDetailsUrl(candidates.map((v) => v.id), key))
+  const answer = await ask(buildDetailsUrl(candidates.map((v) => v.id), key), options)
   if (answer.kind !== 'ok') return answer
   const video = choosePlayable(candidates, parseDetails(answer.body))
   chosen.set(slot, video)

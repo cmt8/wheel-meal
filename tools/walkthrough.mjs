@@ -27,6 +27,40 @@ const elements = SAMPLE.map(([name, cuisine, lat, lon, hours], i) => ({
   tags: { amenity: 'fast_food', name, cuisine, ...(i < 20 ? { brand: name } : {}), ...(hours ? { opening_hours: hours } : {}) },
 }))
 
+// The reviewer must show whole: inside the window, not cut by anything, and clear of what it stands beside.
+async function reviewerWhole(pg, where, errors) {
+  const found = await pg.evaluate(() => {
+    const img = document.querySelector('.reviews-tab img')
+    if (!img) return null
+    const cs = getComputedStyle(img)
+    if (cs.animationName !== 'none' && img.getAnimations().some((a) => a.playState === 'running')) return 'moving'
+    const r = img.getBoundingClientRect()
+    // The figure fills the middle of its picture: about 70% of the width and from 10% to 94% of the height.
+    const fig = { left: r.left + r.width * 0.14, right: r.right - r.width * 0.14, top: r.top + r.height * 0.1, bottom: r.bottom - r.height * 0.06 }
+    const problems = []
+    if (r.width < 50 || r.height < 56) problems.push('is only ' + Math.round(r.width) + ' by ' + Math.round(r.height))
+    if (fig.left < 0 || fig.right > window.innerWidth || fig.top < 0) problems.push('reaches past the window')
+    for (let el = img.parentElement; el && el !== document.body; el = el.parentElement) {
+      const o = getComputedStyle(el)
+      if (!/visible/.test(o.overflowX + o.overflowY) || /hidden|clip|auto|scroll/.test(o.overflowX + ' ' + o.overflowY)) {
+        const b = el.getBoundingClientRect()
+        if (/hidden|clip|auto|scroll/.test(o.overflowX + ' ' + o.overflowY) && (fig.left < b.left - 1 || fig.right > b.right + 1 || fig.top < b.top - 1 || fig.bottom > b.bottom + 1)) problems.push('is cut by ' + el.className)
+      }
+    }
+    const hits = (sel, what) => {
+      for (const el of document.querySelectorAll(sel)) {
+        const b = el.getBoundingClientRect()
+        if (b.width && fig.left < b.right - 1 && b.left < fig.right - 1 && fig.top < b.bottom - 1 && b.top < fig.bottom - 1) problems.push('covers ' + what + ' "' + (el.textContent || '').trim().slice(0, 24) + '"')
+      }
+    }
+    hits('.plinko-slot text', 'the slot name')
+    hits('.pick-name span, .pick-kicker, .pick-meta, .dock-actions button, .picker-switch, .result-links a, .result-links button', 'the text')
+    return problems.join('; ')
+  })
+  if (found === null) errors.push(where + ': the reviewer is not on the page')
+  else if (found && found !== 'moving') errors.push(where + ': the reviewer ' + found)
+}
+
 const browser = await pw.launch({ executablePath: await chromium.executablePath(), args: chromium.args, headless: true })
 const errors = []
 try {
@@ -43,7 +77,10 @@ try {
   const page = await ctx.newPage()
   page.on('pageerror', (e) => errors.push('pageerror: ' + e.message))
   page.on('console', (m) => m.type() === 'error' && errors.push('console: ' + m.text()))
-  const shot = (name) => page.screenshot({ path: path.join(outDir, name + '.png') })
+  const shot = async (name) => {
+    await page.screenshot({ path: path.join(outDir, name + '.png') })
+    if (/pick|wheel|says|board|places/.test(name) && !/settings|location/.test(name)) await reviewerWhole(page, name, errors)
+  }
 
   await page.goto(pathToFileURL(path.resolve(src)).href)
   await page.evaluate(() => document.fonts.ready)
@@ -330,14 +367,16 @@ try {
     await page3.waitForTimeout(400)
     await page3.screenshot({ path: path.join(outDir, '18-' + tag + '-anime-pick.png') })
     await wide('pick')
-    await page3.locator('.reviewer-say').waitFor({ timeout: 5000 })
+    await page3.locator('.reviewer-say:visible, .reviewer-caption:visible').first().waitFor({ timeout: 5000 })
     await page3.waitForTimeout(900)
     const clash = await page3.evaluate(() => {
-      const a = document.querySelector('.reviewer-say').getBoundingClientRect()
-      return [...document.querySelectorAll('.side button, .side a, .status')].some((el) => { const b = el.getBoundingClientRect(); return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom })
+      const a = [...document.querySelectorAll('.reviewer-say, .reviewer-caption')].map((el) => el.getBoundingClientRect()).find((r) => r.width > 0)
+      if (a.left < 0 || a.right > window.innerWidth || a.top < 0 || a.bottom > window.innerHeight) return true
+      return [...document.querySelectorAll('.side button:not(.reviews-tab):not(.reviewer-say):not(.reviewer-caption), .side a, .pick-name span, .pick-kicker, .pick-meta, .picker-switch, .filter, .location')].some((el) => { const b = el.getBoundingClientRect(); return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom })
     })
-    if (clash) errors.push(tag + ': the reviewer\'s bubble covers a button')
+    if (clash) errors.push(tag + ': the reviewer\'s bubble covers a button or leaves the window')
     await page3.screenshot({ path: path.join(outDir, '18b-' + tag + '-reviewer-says.png') })
+    await reviewerWhole(page3, tag + ' pick', errors)
     const tall = await page3.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)
     if (tall > 0) errors.push(tag + ' pick: the page is ' + tall + 'px taller than the window')
     if (w === 1280) {
@@ -359,6 +398,7 @@ try {
         await page3.waitForTimeout(900)
         await page3.screenshot({ path: path.join(outDir, '21-' + tag + '-' + id + '-pick.png') })
         await wide(name)
+        await reviewerWhole(page3, tag + ' ' + name, errors)
       }
     }
     // Plinko on a desktop window: the pick must not make the page taller than the window.
@@ -368,6 +408,7 @@ try {
     await page3.waitForTimeout(900)
     await page3.screenshot({ path: path.join(outDir, '22-' + tag + '-plinko-pick.png') })
     await wide('plinko pick')
+    await reviewerWhole(page3, tag + ' plinko pick', errors)
     const tallP = await page3.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)
     if (tallP > 0) errors.push(tag + ' plinko pick: the page is ' + tallP + 'px taller than the window')
     await ctx3.close()

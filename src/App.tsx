@@ -8,7 +8,7 @@ import { LookupError, fetchNearby, geocodeZip, labelFor } from './core/osm'
 import { parseQuery } from './core/parser'
 import { HISTORY_LIMIT, RADIUS_CHOICES, WHEEL_MAX, loadSettings, saveSettings, wheelCount } from './core/storage'
 import { newestVideosUrl, REVIEWERS, reviewerLine, reviewSearchUrl } from './core/reviews'
-import { loadChannel, pickReview, playerUrl, reviewsOf, type ChannelLoad, type ReviewLookup } from './core/youtube'
+import { pickReview, playerUrl, reviewsOf, watchChannel, type ChannelState, type ReviewLookup, type ReviewVideo } from './core/youtube'
 import { PLINKO_SLOTS } from './core/plinko'
 import { THEMES, themeInfo, type GeoPoint, type PickerId, type Place, type Settings } from './core/types'
 import { karaUrl, type KaraPose } from './kara/kara'
@@ -157,7 +157,10 @@ export default function App() {
   const [reviewPlace, setReviewPlace] = useState<string | null>(null)
   const [review, setReview] = useState<ReviewLookup | 'loading' | null>(null)
   // The titles of the reviewer's videos. A review plays only when one of them names the place.
-  const [channel, setChannel] = useState<ChannelLoad | 'loading' | null>(null)
+  const [channel, setChannel] = useState<ChannelState | null>(null)
+  const [reviewRetry, setReviewRetry] = useState(0)
+  // The review now playing. It stays put while more of the channel's titles arrive.
+  const playing = useRef<{ who: string; video: ReviewVideo } | null>(null)
   const [sheet, setSheet] = useState<Sheet>('none')
   const [reviewsOpen, setReviewsOpen] = useState(false)
   // After a spin the reviewer pops out and says a line about the pick. It leaves by itself.
@@ -194,11 +197,13 @@ export default function App() {
   }, [queryText, settings.query, update])
 
   // Look up places whenever the location or the radius changes.
+  const hereLat = location?.lat
+  const hereLon = location?.lon
   useEffect(() => {
-    if (!location) return
+    if (hereLat == null || hereLon == null) return
     let cancelled = false
     setLoad('loading')
-    fetchNearby(location, milesToMeters(radiusMiles))
+    fetchNearby({ lat: hereLat, lon: hereLon }, milesToMeters(radiusMiles))
       .then((places) => {
         if (cancelled) return
         setAll(places)
@@ -212,7 +217,7 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [location, radiusMiles, reload])
+  }, [hereLat, hereLon, radiusMiles, reload])
 
   const parsed = useMemo(() => parseQuery(settings.query, drop), [settings.query, drop])
   const candidates = useMemo(
@@ -297,7 +302,13 @@ export default function App() {
     setIssue(null)
     try {
       const pos = await devicePosition()
-      setPlace({ ...pos, label: await labelFor(pos.lat, pos.lon) })
+      // The lookup starts at once. The name of the area is filled in when it arrives.
+      setPlace({ ...pos, label: 'Near you' })
+      void labelFor(pos.lat, pos.lon).then((label) =>
+        setSettings((s) =>
+          s.location && s.location.lat === pos.lat && s.location.lon === pos.lon ? { ...s, location: { ...s.location, label } } : s,
+        ),
+      )
     } catch (e) {
       setIssue(typeof e === 'string' ? (e as LocationIssue) : 'unavailable')
     } finally {
@@ -379,25 +390,27 @@ export default function App() {
   // The review player uses the key in the site's settings file. Nobody types a key into the app.
   const youtubeKey = siteKey
 
-  // With a key, read the channel's video titles once the panel is open. Nothing is asked while it
-  // is closed, so a spin alone uses none of the key's allowance.
+  // With a key, the channel's video titles are read once places are on the wheel, so the list is
+  // usually ready by the time the panel opens. A read list is kept for a week.
+  const placesReady = load === 'ok'
   useEffect(() => {
-    if (!youtubeKey || !reviewsOpen) {
+    if (!youtubeKey || !(reviewsOpen || placesReady)) {
       setChannel(null)
       return
     }
-    let current = true
-    setChannel('loading')
-    void loadChannel(reviewer, youtubeKey).then((load) => {
-      if (current) setChannel(load)
-    })
-    return () => {
-      current = false
-    }
-  }, [reviewer, youtubeKey, reviewsOpen])
+    return watchChannel(reviewer, youtubeKey, setChannel)
+  }, [reviewer, youtubeKey, reviewsOpen, placesReady, reviewRetry])
 
-  const videos = channel && channel !== 'loading' && channel.kind === 'ready' ? channel.videos : null
+  const videos = channel ? channel.videos : null
   const brandOf = useMemo(() => new Map(all.map((p) => [p.name, p.brand])), [all])
+  const channelDone = channel?.done ?? false
+  const channelFailed = channel?.failed
+  // The videos about the chosen place, as far as the channel has been read.
+  const matches = useMemo(
+    () => (videos && reviewPlace ? reviewsOf(videos, reviewPlace, brandOf.get(reviewPlace)) : []),
+    [videos, reviewPlace, brandOf],
+  )
+  const matchIds = matches.map((v) => v.id).join(',')
 
   // Play a video only when its title names the chosen place. A place with no such video gets none.
   useEffect(() => {
@@ -405,28 +418,28 @@ export default function App() {
       setReview(null)
       return
     }
-    if (channel === null || channel === 'loading') {
-      setReview('loading')
+    const who = `${reviewer.channelId}|${reviewPlace}`
+    if (playing.current?.who === who) {
+      setReview({ kind: 'found', video: playing.current.video })
       return
     }
-    if (channel.kind !== 'ready') {
-      setReview(channel)
-      return
-    }
-    const matches = reviewsOf(channel.videos, reviewPlace, brandOf.get(reviewPlace))
     if (matches.length === 0) {
-      setReview({ kind: 'none' })
+      // Until the whole channel is read, a missing title only means "not found yet".
+      setReview(channelFailed ? { kind: channelFailed } : channelDone ? { kind: 'none' } : 'loading')
       return
     }
     let current = true
     setReview('loading')
     void pickReview(matches, youtubeKey).then((found) => {
-      if (current) setReview(found)
+      if (!current) return
+      if (found.kind === 'found') playing.current = { who, video: found.video }
+      setReview(found.kind === 'none' && !channelDone && !channelFailed ? 'loading' : found)
     })
     return () => {
       current = false
     }
-  }, [channel, reviewPlace, youtubeKey, reviewsOpen, brandOf])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [matchIds, channelDone, channelFailed, reviewPlace, reviewer, youtubeKey, reviewsOpen, reviewRetry])
 
   useEffect(() => {
     if (!say) return
@@ -553,28 +566,31 @@ export default function App() {
             <Wheel ref={wheelRef} places={wheel} theme={family} onTick={onTick} />
           )}
         </div>
-        <button
-          className={'reviews-tab' + (reviewsOpen ? ' open' : '') + (talking ? ' talking' : '')}
-          data-opens-reviews
-          aria-expanded={reviewsOpen}
-          aria-controls="reviews-panel"
-          aria-label={`${reviewsOpen ? 'Close' : 'Open'} ${reviewer.name}'s reviews`}
-          onClick={() => setReviewsOpen((open) => !open)}
-        >
-          <img key={`${reviewer.name}:${lastPick ?? ''}`} src={settings.wayneMode ? chibiWayne : chibiReviewbrah} alt="" />
-        </button>
-        {talking && say && (
-          <button key={say.turn} className="reviewer-say" data-opens-reviews onClick={() => setReviewsOpen(true)}>
-            <span className="reviewer-say-name">{reviewer.name}</span>
-            {reviewerLine(reviewer, say.place, say.turn)}
-          </button>
-        )}
       </main>
 
       <div className="side">
       <footer className="dock">
         <img className="kara" src={karaUrl(pose, themeInfo(theme).outfit)} alt="Kara, the hostess" />
         <div className="dock-main">
+          {/* The reviewer stands whole at the corner of the status, and speaks from there after a spin. */}
+          <div className={'reviewer' + (plinko ? ' by-board' : '')}>
+            <button
+              className={'reviews-tab' + (reviewsOpen ? ' open' : '') + (talking ? ' talking' : '')}
+              data-opens-reviews
+              aria-expanded={reviewsOpen}
+              aria-controls="reviews-panel"
+              aria-label={`${reviewsOpen ? 'Close' : 'Open'} ${reviewer.name}'s reviews`}
+              onClick={() => setReviewsOpen((open) => !open)}
+            >
+              <img key={`${reviewer.name}:${lastPick ?? ''}`} src={settings.wayneMode ? chibiWayne : chibiReviewbrah} alt="" />
+            </button>
+            {talking && say && (
+              <button key={say.turn} className="reviewer-say" data-opens-reviews onClick={() => setReviewsOpen(true)}>
+                <span className="reviewer-say-name">{reviewer.name}</span>
+                {reviewerLine(reviewer, say.place, say.turn)}
+              </button>
+            )}
+          </div>
           <div className={'status' + (showPick ? ' pick' : '')} aria-live="polite">
             {family === 'anime' && <span className="status-name" aria-hidden="true">Kara</span>}
             {showPick ? (
@@ -640,6 +656,13 @@ export default function App() {
           </div>
         </div>
       )}
+      {/* On a wide window in the Minimal theme the reviewer's line sits under the pick instead of in a bubble. */}
+      {talking && say && (
+        <button key={say.turn} className="reviewer-caption" data-opens-reviews onClick={() => setReviewsOpen(true)}>
+          <span className="reviewer-say-name">{reviewer.name}</span>
+          {reviewerLine(reviewer, say.place, say.turn)}
+        </button>
+      )}
       </div>
 
       {load === 'error' && !needsLocation && (
@@ -703,13 +726,22 @@ export default function App() {
             )}
           </>
         ) : (
-          <p className="reviews-note" aria-live="polite">
-            {review.kind === 'none'
-              ? `No review of ${reviewPlace} on this channel.`
-              : review.kind === 'refused'
-                ? 'YouTube turned the request down, or the daily allowance is used up. Try again tomorrow.'
-                : 'YouTube could not be reached. Try again in a moment.'}
-          </p>
+          <>
+            <p className="reviews-note" aria-live="polite">
+              {review.kind === 'none'
+                ? `No review of ${reviewPlace} on this channel.`
+                : review.kind === 'refused'
+                  ? 'YouTube turned the request down, or the daily allowance is used up. Try again tomorrow.'
+                  : review.kind === 'slow'
+                    ? 'YouTube is answering slowly, so the search stopped.'
+                    : 'YouTube could not be reached.'}
+            </p>
+            {(review.kind === 'slow' || review.kind === 'unreachable') && (
+              <button className="reviews-pick reviews-retry" onClick={() => setReviewRetry((n) => n + 1)}>
+                Try Again
+              </button>
+            )}
+          </>
         )}
         {youtubeKey ? (
           reviewPlace && reviewFound && (

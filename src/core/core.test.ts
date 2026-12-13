@@ -3,13 +3,13 @@ import { parseSiteConfig } from './config'
 import { applyFilter } from './filter'
 import { formatDistance } from './format'
 import { isOpenAt } from './hours'
-import { buildOverpassQuery, LookupError, mapElements, OVERPASS_ENDPOINTS, queryOverpass, type OsmElement } from './osm'
+import { buildOverpassQuery, LookupError, mapElements, OVERPASS_ENDPOINTS, pickKept, queryOverpass, slimElements, type OsmElement } from './osm'
 import { parseQuery } from './parser'
 import { boardFor, dealBoard, dropPath, PLINKO_SLOTS, slotLines, slotOfColumn } from './plinko'
 import { THEMES } from './types'
 import { karaSvg, OUTFITS, type OutfitId } from '../kara/kara'
 import { newestVideosUrl, REVIEWERS, reviewerLine, reviewSearchUrl } from './reviews'
-import { buildDetailsUrl, buildUploadsUrl, choosePlayable, durationSeconds, parseDetails, parseUploads, playerUrl, reviewsOf, reviewTerms, uploadsPlaylistId, type ChannelVideo } from './youtube'
+import { buildDetailsUrl, buildUploadsUrl, choosePlayable, durationSeconds, parseDetails, parseUploads, playerUrl, reviewsOf, reviewTerms, uploadsPlaylistId, watchChannel, type ChannelState, type ChannelVideo } from './youtube'
 import { containsTerm, normalize } from './text'
 import { WHEEL_MAX, wheelCount } from './storage'
 import { indexAtPointer, pickWinner, QUICK_WEIGHT, sample, sampleWeighted, targetRotation, ticksCrossed } from './wheel'
@@ -128,10 +128,36 @@ describe('map lookup', () => {
   const places = mapElements(ELEMENTS, ORIGIN, new Date('2026-12-13T12:00'))
   it('builds the query', () => {
     const q = buildOverpassQuery(39.1638, -89.7674, 4828)
-    expect(q).toContain('nwr["amenity"~"^(fast_food|restaurant|cafe|ice_cream)$"](around:4828,39.16380,-89.76740);')
-    expect(q).toContain('nwr["shop"~"^(bakery|pastry|ice_cream)$"](around:4828,39.16380,-89.76740);')
+    for (const kind of ['fast_food', 'restaurant', 'cafe', 'ice_cream']) {
+      expect(q).toContain(`nwr["amenity"="${kind}"](around:4828,39.16380,-89.76740);`)
+    }
+    for (const kind of ['bakery', 'pastry', 'ice_cream']) {
+      expect(q).toContain(`nwr["shop"="${kind}"](around:4828,39.16380,-89.76740);`)
+    }
     expect(q).not.toContain('delivery')
-    expect(q).toContain('out center tags;')
+    expect(q).not.toContain('~')
+    expect(q).toContain('out center tags qt;')
+  })
+  it('keeps a small copy of an answer that maps to the same places', () => {
+    const slim = slimElements(ELEMENTS)
+    expect(mapElements(slim, ORIGIN, new Date('2026-12-13T12:00'))).toEqual(places)
+    expect(slim.every((el) => el.center === undefined)).toBe(true)
+    expect(JSON.stringify(slim).length).toBeLessThanOrEqual(JSON.stringify(ELEMENTS).length)
+  })
+  it('reuses a kept answer only for the same area, radius and day', () => {
+    const hour = 3_600_000
+    const now = 1_800_000_000_000
+    const area = { at: now - 2 * hour, lat: 39.1638, lon: -89.7674, radius: 4828, elements: [] }
+    const day = 24 * hour
+    expect(pickKept([area], { lat: 39.1638, lon: -89.7674 }, 4828, now, day)).toBe(area)
+    // A fix that moved by a street still counts as the same place.
+    expect(pickKept([area], { lat: 39.1648, lon: -89.7674 }, 4828, now, day)).toBe(area)
+    expect(pickKept([area], { lat: 39.1838, lon: -89.7674 }, 4828, now, day)).toBeNull()
+    expect(pickKept([area], { lat: 39.1638, lon: -89.7674 }, 1609, now, day)).toBeNull()
+    expect(pickKept([area], { lat: 39.1638, lon: -89.7674 }, 4828, now + 30 * hour, day)).toBeNull()
+    expect(pickKept([area], { lat: 39.1638, lon: -89.7674 }, 4828, now + 30 * hour, 30 * day)).toBe(area)
+    const newer = { ...area, at: now - hour }
+    expect(pickKept([area, newer], { lat: 39.1638, lon: -89.7674 }, 4828, now, day)).toBe(newer)
   })
   it('maps, drops only the nameless and de-duplicates', () => {
     expect(places.map((p) => p.name).sort()).toEqual(['Dutch Bros Coffee', 'Local Dogs', "McDonald's", 'Mystery Shack', 'Thai Garden'])
@@ -511,5 +537,88 @@ describe("Kara's drawings", () => {
 
   it('has an outfit for every theme', () => {
     for (const theme of THEMES) expect(OUTFITS[theme.outfit]).toBeDefined()
+  })
+})
+
+describe('reading a channel', () => {
+  const made = (id: string) => ({ ...REVIEWERS.reviewbrah, channelId: id })
+  const page = (titles: string[], next?: string) =>
+    new Response(
+      JSON.stringify({
+        nextPageToken: next,
+        items: titles.map((title, i) => ({ snippet: { title, resourceId: { videoId: `${next ?? 'ZZ'}testvid${i}`.padEnd(11, 'x') } } })),
+      }),
+      { status: 200 },
+    )
+  const until = (states: ChannelState[], test: (s: ChannelState) => boolean) =>
+    new Promise<void>((resolve, reject) => {
+      const started = Date.now()
+      const look = () => {
+        if (states.some(test)) resolve()
+        else if (Date.now() - started > 3000) reject(new Error('the read never got there'))
+        else setTimeout(look, 5)
+      }
+      look()
+    })
+
+  it('hands on each page as it arrives and finishes with the whole list', async () => {
+    const asked: string[] = []
+    const fetchFn = (async (input: RequestInfo | URL) => {
+      const url = String(input)
+      asked.push(url)
+      return url.includes('pageToken=P2') ? page(['Golden Wok Review']) : page(['Taco Bell Review', 'A Day Out'], 'P2')
+    }) as typeof fetch
+    const states: ChannelState[] = []
+    watchChannel(made('UCtest-pages'), 'KEY', (s) => states.push(s), { fetchFn })
+    await until(states, (s) => s.done)
+    expect(states[0]).toEqual({ videos: [], done: false, failed: undefined })
+    // The first page is usable before the second has been asked for.
+    expect(states.some((s) => !s.done && s.videos.length === 2)).toBe(true)
+    expect(states[states.length - 1].videos.map((v) => v.title)).toEqual(['Taco Bell Review', 'A Day Out', 'Golden Wok Review'])
+    expect(asked.length).toBe(2)
+    // A finished list is not read again.
+    const again: ChannelState[] = []
+    watchChannel(made('UCtest-pages'), 'KEY', (s) => again.push(s), { fetchFn })
+    expect(again).toHaveLength(1)
+    expect(again[0].done).toBe(true)
+    expect(asked.length).toBe(2)
+  })
+
+  it('stops with a reason when YouTube never answers, and carries on from there on the next try', async () => {
+    let hang = true
+    const asked: string[] = []
+    const fetchFn = ((input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      asked.push(url)
+      if (!url.includes('pageToken=')) return Promise.resolve(page(['Taco Bell Review'], 'P2'))
+      if (!hang) return Promise.resolve(page(['Golden Wok Review']))
+      return new Promise<Response>((_, reject) => init?.signal?.addEventListener('abort', () => reject(new Error('aborted'))))
+    }) as typeof fetch
+    const states: ChannelState[] = []
+    watchChannel(made('UCtest-hang'), 'KEY', (s) => states.push(s), { fetchFn, requestMs: 30, limitMs: 40 })
+    await until(states, (s) => !!s.failed)
+    const failed = states[states.length - 1]
+    expect(failed.failed).toBe('slow')
+    expect(failed.done).toBe(false)
+    // What was read before the stop is still there to match against.
+    expect(failed.videos.map((v) => v.title)).toEqual(['Taco Bell Review'])
+    // One question, asked twice, then the stop.
+    expect(asked.length).toBe(3)
+
+    hang = false
+    const retry: ChannelState[] = []
+    watchChannel(made('UCtest-hang'), 'KEY', (s) => retry.push(s), { fetchFn })
+    await until(retry, (s) => s.done)
+    expect(retry[retry.length - 1].videos.map((v) => v.title)).toEqual(['Taco Bell Review', 'Golden Wok Review'])
+    // The first page was not asked for again.
+    expect(asked.filter((u) => !u.includes('pageToken=')).length).toBe(1)
+  })
+
+  it('says so when the key is turned down', async () => {
+    const fetchFn = (async () => new Response('{}', { status: 403 })) as typeof fetch
+    const states: ChannelState[] = []
+    watchChannel(made('UCtest-refused'), 'KEY', (s) => states.push(s), { fetchFn })
+    await until(states, (s) => !!s.failed)
+    expect(states[states.length - 1].failed).toBe('refused')
   })
 })

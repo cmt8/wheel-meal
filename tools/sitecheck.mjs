@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Checks two things over http that the file walkthrough cannot: the screen shown when every map
-// server fails, and a built-in key read from config.json. All outside answers are stand-ins.
+// Checks over http what the file walkthrough cannot: the screen shown when every map server
+// fails, a built-in key read from config.json, and what the reviews panel does when YouTube stops
+// answering part-way through. All outside answers are stand-ins.
 // usage: node sitecheck.mjs <base url of a server for dist/> <out-dir>
 import chromium from '@sparticuz/chromium'
 import { chromium as pw } from 'playwright-core'
@@ -10,22 +11,24 @@ const [base, outDir] = process.argv.slice(2)
 const browser = await pw.launch({ executablePath: await chromium.executablePath(), args: chromium.args, headless: true })
 const problems = []
 try {
-  for (const mode of ['failure', 'sitekey']) {
+  for (const mode of ['failure', 'sitekey', 'stall']) {
     const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })
     const searches = []
     const asked = []
+    // In the stall run, YouTube answers the first page of the channel and then goes quiet.
+    let quiet = mode === 'stall'
     await ctx.route(/^https?:\/\//, (route) => {
       const url = route.request().url()
       const json = (body, status = 200) => route.fulfill({ status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(body) })
       if (url.startsWith(base)) {
-        if (url.endsWith('/config.json') && mode === 'sitekey') return json({ youtubeKey: 'STANDIN_KEY_for_this_test_0001' })
+        if (url.endsWith('/config.json') && mode !== 'failure') return json({ youtubeKey: 'STANDIN_KEY_for_this_test_0001' })
         return route.continue()
       }
       if (url.includes('zippopotam')) return json({ places: [{ 'place name': 'Litchfield', 'state abbreviation': 'IL', latitude: '39.1638', longitude: '-89.7674' }] })
       if (url.includes('/interpreter')) {
         const host = new URL(url).host
         asked.push(host + ' ' + route.request().method())
-        if (mode === 'sitekey') return json({ elements: [{ type: 'node', id: 1, lat: 39.17, lon: -89.767, tags: { amenity: 'fast_food', name: 'Taco Bell', brand: 'Taco Bell', cuisine: 'mexican' } }, { type: 'node', id: 2, lat: 39.171, lon: -89.767, tags: { amenity: 'fast_food', name: 'Corner Teriyaki', cuisine: 'japanese' } }] })
+        if (mode !== 'failure') return json({ elements: [{ type: 'node', id: 1, lat: 39.17, lon: -89.767, tags: { amenity: 'fast_food', name: 'Taco Bell', brand: 'Taco Bell', cuisine: 'mexican' } }, { type: 'node', id: 2, lat: 39.171, lon: -89.767, tags: { amenity: 'fast_food', name: 'Corner Teriyaki', cuisine: 'japanese' } }] })
         if (host.includes('private.coffee')) return json({}, 504)
         if (host.includes('dresel')) return route.abort('failed')
         return json({ elements: [], remark: 'runtime error: Query timed out in "query" at line 3 after 21 seconds.' })
@@ -39,6 +42,7 @@ try {
         if (!q.searchParams.get('pageToken')) {
           return json({ nextPageToken: 'PAGE2', items: [item('TESTvideo03', 'Sample Pizza Chain Review'), item('TESTvideo02', 'Taco Bell Review in 30 Seconds'), item('TESTvideo04', 'The Best Teriyaki Bowl')] })
         }
+        if (quiet) return undefined // never answered; the app has to give up by itself
         return json({ items: [item('TESTvideo05', 'Sample Hot Dog Stand Is Underrated'), item('TESTvideo01', 'Taco Bell Sample Menu Review')] })
       }
       if (url.startsWith('https://www.googleapis.com/youtube/v3/videos')) {
@@ -70,13 +74,57 @@ try {
       if (/39\.|89\.|62056|Litchfield/.test(lines.join(' '))) problems.push('a location leaked into the details')
       await page.waitForTimeout(400)
       await page.screenshot({ path: path.join(outDir, 'lookup-failure.png') })
+    } else if (mode === 'stall') {
+      const open = () => page.getByRole('button', { name: "Reviewbrah's Review", exact: true }).click()
+      const gaveUp = async (what, started) => {
+        await page.locator('.reviews-retry').waitFor({ timeout: 25000 }).catch(() => problems.push('stall: ' + what + ' never ended with a reason and a way to try again'))
+        const took = Date.now() - started
+        const note = await page.locator('.reviews .reviews-note[aria-live]').first().innerText().catch(() => '')
+        console.log('stall: ' + what + ' ended after ' + (took / 1000).toFixed(1) + ' s with: ' + note)
+        if (note !== 'YouTube is answering slowly, so the search stopped.') problems.push('stall: the reason shown was "' + note + '"')
+        if (took > 16000) problems.push('stall: ' + what + ' took ' + took + ' ms to end')
+        if (await page.locator('.reviews-player iframe').count()) problems.push('stall: a video plays for a place no title names')
+      }
+      await page.getByRole('button', { name: 'Spin', exact: true }).click()
+      await page.getByText('The wheel picked').waitFor({ timeout: 20000 })
+      await page.waitForTimeout(400)
+      if ((await page.locator('.pick-name').innerText()) === 'Taco Bell') {
+        // What was read before YouTube went quiet still works: the Taco Bell title on the first page plays.
+        await open()
+        await page.locator('.reviews-player iframe').waitFor({ timeout: 8000 }).catch(() => problems.push('stall: a review already found did not play'))
+        const early = await page.locator('.reviews-player iframe').getAttribute('src').catch(() => '')
+        if (!String(early).endsWith('/embed/TESTvideo02')) problems.push('stall: the player has ' + early)
+        console.log('stall: a review from the part already read plays')
+        await page.getByRole('button', { name: 'Close reviews' }).click()
+        await page.getByRole('button', { name: 'Spin Again' }).click()
+        await page.getByText('The wheel picked').waitFor({ timeout: 20000 })
+        await page.waitForTimeout(400)
+      }
+      if ((await page.locator('.pick-name').innerText()) !== 'Corner Teriyaki') problems.push('stall: the wheel did not reach Corner Teriyaki')
+      let started = Date.now()
+      await open()
+      await gaveUp('the search', started)
+      await page.screenshot({ path: path.join(outDir, 'review-panel-stalled.png') })
+      started = Date.now()
+      await page.locator('.reviews-retry').click()
+      await page.getByText('Looking for a review of Corner Teriyaki.').waitFor({ timeout: 3000 }).catch(() => problems.push('stall: Try Again did not start a new search'))
+      await gaveUp('a second try', started)
+      // YouTube answers again. Try Again carries on from the second page and ends with a plain answer.
+      quiet = false
+      await page.locator('.reviews-retry').click()
+      await page.getByText('No review of Corner Teriyaki on this channel.').waitFor({ timeout: 10000 }).catch(() => problems.push('stall: Try Again did not finish the search'))
+      const firstPages = searches.filter((line) => line.endsWith(' first')).length
+      if (firstPages !== 1) problems.push('stall: the first page was read ' + firstPages + ' times')
+      console.log('stall: asked YouTube ' + searches.length + ' times')
     } else {
       await page.getByRole('button', { name: 'Spin', exact: true }).click()
       await page.getByText('The wheel picked').waitFor({ timeout: 20000 })
       const pick = await page.locator('.pick-name').innerText()
       await page.waitForTimeout(500)
-      // A spin alone asks YouTube nothing: the channel is read only once the reviews panel is opened.
-      if (searches.length) problems.push('YouTube was asked while the reviews panel was closed')
+      // The channel's titles are read in the background once places are on the wheel, so the panel
+      // answers at once. Which video can play is asked only when the panel shows a place.
+      if (searches.filter((line) => line.startsWith('list ')).length !== 2) problems.push('the channel list was not read ahead of the panel: ' + JSON.stringify(searches))
+      if (searches.some((line) => line.startsWith('details '))) problems.push('a video was checked while the reviews panel was closed')
       const KEY = 'STANDIN_KEY_for_this_test_0001'
       const LIST = 'UUeR0n8d3ShTn_yrMhpwyE1Q'
       // A review plays only for the place a video title names. The other place gets no video at all.
@@ -125,6 +173,15 @@ try {
       const details = searches.filter((line) => line.startsWith('details '))
       if (lists.length !== 2) problems.push('the channel list was read ' + lists.length + ' times in pages, not 2')
       if (details.length !== 1 || details[0] !== 'details ' + KEY + ' TESTvideo02,TESTvideo01') problems.push('the playable check asked: ' + JSON.stringify(details))
+      // Opening the page again shows the same places at once, without asking a map server.
+      const mapAsks = asked.length
+      await page.reload()
+      await page.getByRole('button', { name: 'Spin', exact: true }).waitFor({ timeout: 5000 }).catch(() => problems.push('the wheel did not come back after a reload'))
+      await page.waitForTimeout(1500)
+      if ((await page.locator('.wheel-wrap.is-empty').count()) > 0) problems.push('the wheel is empty after a reload')
+      if (asked.length !== mapAsks) problems.push('a map server was asked again on a reload: ' + JSON.stringify(asked.slice(mapAsks)))
+      if (searches.filter((line) => line.startsWith('list ')).length !== 2) problems.push('the channel list was read again on a reload')
+      console.log('map servers asked:', JSON.stringify(asked))
       const stored = await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('wheel-meal:')))
       console.log('stored:', JSON.stringify(stored))
       if (stored.includes('wheel-meal:reviews:v1')) problems.push('answers from the old search lookup are still stored')

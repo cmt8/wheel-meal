@@ -40,8 +40,9 @@ run in the browser.
   `index.html`) carry the colour of its top and bottom.
 - From 900 px wide the wheel sits on the left with the location, filter, Kara and the buttons
   beside it, and Settings opens as a dialog in the middle of the window.
-- Reviews live in a panel at the right edge. The reviewer's chibi sticks out of the edge and
-  opens it; Wayne mode is a switch inside the panel.
+- Reviews live in a panel at the right edge. The reviewer's chibi stands whole on the far
+  corner of Kara's box, across from her name, and opens the panel; in Minimal it stands at the
+  end of the status line. Wayne mode is a switch inside the panel.
 
 ## Open it
 
@@ -64,8 +65,11 @@ browsers show it as plain text. Opening it as a file in a desktop browser works.
 - OpenStreetMap's Overpass service for nearby places (free, no key). Three public servers are
   tried: `overpass.private.coffee`, `ovp.dresel.systems` (its North America data) and
   `overpass-api.de`. The first is asked at once; each next one starts when the one before fails
-  or stays quiet for four seconds, and the first good answer wins. When none answers, the page
+  or stays quiet for 1.2 seconds, and the first good answer wins. When none answers, the page
   lists what each server said, with no location in it.
+- The last answers are kept on the device (the browser's local storage, three areas at most),
+  so opening the app again in the same area shows the places at once. A kept answer is used for
+  a day; after that the servers are asked again, and an older copy is shown only if they fail.
 - Zippopotam.us, then OpenStreetMap's Nominatim, to turn a US zip code into a spot on the map.
 - Links out to Google Maps, the place's own website when the map gives one, and YouTube.
 
@@ -86,8 +90,12 @@ The reviews panel covers two channels: Reviewbrah is TheReportOfTheWeek
   The rules are in `src/core/youtube.ts`.
 - Of the matching videos it plays one that other sites are allowed to play, a full-length one
   before a short clip. The key is sent only to `www.googleapis.com`. Reading a channel's list
-  costs about one unit of the key's daily allowance for every 50 videos, and it is read only
-  while the panel is open.
+  costs about one unit of the key's daily allowance for every 50 videos. It is read in the
+  background once the places have loaded, so the panel can answer at once, and then kept for a
+  week on the device.
+- No search runs without an end. Each request to YouTube gets six seconds and one more try;
+  after that the panel says that YouTube is answering slowly and offers Try Again, which
+  carries on from the page it stopped at.
 - The player needs the app opened from a web address (see "Open it").
 
 ### A key for every visitor
@@ -107,7 +115,8 @@ on the same daily allowance.
     npm run dev      # live preview while editing
 
 `tools/walkthrough.mjs` drives the built file in a headless browser with sample places and saves
-screenshots; `tools/sitecheck.mjs` checks the failed-lookup screen and `config.json` over http. `design-src/chibi_gen.py` draws the two reviewer chibis.
+screenshots; `tools/sitecheck.mjs` checks over http the failed-lookup screen, `config.json`, the kept places
+on a reload and a YouTube that stops answering. `design-src/chibi_gen.py` draws the two reviewer chibis.
 
 ## Not yet tried on a real device
 

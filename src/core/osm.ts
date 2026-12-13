@@ -14,11 +14,12 @@ export const OVERPASS_ENDPOINTS = [
 ]
 const NOMINATIM = 'https://nominatim.openstreetmap.org'
 const ZIPPOPOTAM = 'https://api.zippopotam.us/us'
-const TIMEOUT_MS = 25_000
+const TIMEOUT_MS = 12_000
 /** The server is told to give up after this long, so its answer arrives before the client stops waiting. */
-const SERVER_TIMEOUT_S = 25
-const OVERPASS_TIMEOUT_MS = 38_000
-const HEDGE_MS = 4_000
+const SERVER_TIMEOUT_S = 20
+const OVERPASS_TIMEOUT_MS = 24_000
+/** A server that has not answered this soon gets company: the next one is asked as well. */
+const HEDGE_MS = 1_200
 
 export type LookupErrorKind = 'unreachable' | 'not_found'
 
@@ -48,13 +49,15 @@ export const FOOD_SHOPS = ['bakery', 'pastry', 'ice_cream']
 
 export function buildOverpassQuery(lat: number, lon: number, radiusM: number): string {
   const around = `(around:${Math.round(radiusM)},${lat.toFixed(5)},${lon.toFixed(5)})`
+  // One exact match per kind is quicker for the server than one pattern over every amenity, and
+  // "qt" lets it skip sorting the answer.
   return [
     `[out:json][timeout:${SERVER_TIMEOUT_S}];`,
     '(',
-    `  nwr["amenity"~"^(${FOOD_AMENITIES.join('|')})$"]${around};`,
-    `  nwr["shop"~"^(${FOOD_SHOPS.join('|')})$"]${around};`,
+    ...FOOD_AMENITIES.map((kind) => `  nwr["amenity"="${kind}"]${around};`),
+    ...FOOD_SHOPS.map((kind) => `  nwr["shop"="${kind}"]${around};`),
     ');',
-    'out center tags;',
+    'out center tags qt;',
   ].join('\n')
 }
 
@@ -299,17 +302,136 @@ export function queryOverpass(query: string, options: OverpassOptions = {}): Pro
 const cache = new Map<string, OsmElement[]>()
 const inFlight = new Map<string, Promise<OsmElement[]>>()
 
-/** Every place to eat within `radiusM` of the point. Cached for the session. */
+// ---- The last answers, kept on the device so the next visit does not wait for a map server ----
+
+const PLACES_KEY = 'wheel-meal:places:v1'
+/** An answer this new is used as it is. Places to eat do not change by the hour. */
+const FRESH_MS = 24 * 3_600_000
+/** An older answer is used only when no map server answers. */
+const STALE_MS = 30 * 86_400_000
+const KEPT_AREAS = 3
+const KEPT_TAGS = [
+  'name',
+  'brand',
+  'amenity',
+  'shop',
+  'cuisine',
+  'delivery',
+  'opening_hours',
+  'website',
+  'contact:website',
+  'addr:housenumber',
+  'addr:street',
+]
+
+interface KeptArea {
+  at: number
+  lat: number
+  lon: number
+  radius: number
+  elements: OsmElement[]
+}
+
+/** Only what the app reads from each element, so the kept copy stays small. */
+export function slimElements(elements: readonly OsmElement[]): OsmElement[] {
+  const out: OsmElement[] = []
+  for (const el of elements) {
+    const lat = el.lat ?? el.center?.lat
+    const lon = el.lon ?? el.center?.lon
+    if (lat == null || lon == null || !el.tags) continue
+    const tags: Record<string, string> = {}
+    for (const key of KEPT_TAGS) if (el.tags[key] != null) tags[key] = el.tags[key]
+    out.push({ type: el.type, id: el.id, lat, lon, tags })
+  }
+  return out
+}
+
+/**
+ * The kept answer that covers this point and radius, if one is new enough. A point a short walk
+ * from the kept one counts as the same place, since a phone's fix moves a little each time.
+ */
+export function pickKept(
+  areas: readonly KeptArea[],
+  point: { lat: number; lon: number },
+  radiusM: number,
+  now: number,
+  maxAgeMs: number,
+): KeptArea | null {
+  const slack = Math.min(250, radiusM * 0.1)
+  let best: KeptArea | null = null
+  for (const area of areas) {
+    if (Math.round(area.radius) !== Math.round(radiusM)) continue
+    if (now - area.at >= maxAgeMs || now < area.at) continue
+    if (haversineM(area.lat, area.lon, point.lat, point.lon) > slack) continue
+    if (!best || area.at > best.at) best = area
+  }
+  return best
+}
+
+function readKept(): KeptArea[] {
+  try {
+    const raw = JSON.parse(localStorage.getItem(PLACES_KEY) ?? '[]') as unknown
+    if (!Array.isArray(raw)) return []
+    return raw.filter(
+      (a): a is KeptArea =>
+        !!a &&
+        typeof a.at === 'number' &&
+        typeof a.lat === 'number' &&
+        typeof a.lon === 'number' &&
+        typeof a.radius === 'number' &&
+        Array.isArray(a.elements),
+    )
+  } catch {
+    return []
+  }
+}
+
+function keepArea(area: KeptArea): void {
+  const others = readKept().filter(
+    (a) => !(Math.round(a.radius) === Math.round(area.radius) && haversineM(a.lat, a.lon, area.lat, area.lon) <= 250),
+  )
+  // Newest first. If the device has no room for three areas, keep fewer.
+  for (let keep = KEPT_AREAS; keep >= 1; keep--) {
+    try {
+      localStorage.setItem(PLACES_KEY, JSON.stringify([area, ...others].slice(0, keep)))
+      return
+    } catch {
+      // Try again with fewer areas.
+    }
+  }
+}
+
+/**
+ * Every place to eat within `radiusM` of the point. An answer from the last day is read from the
+ * device at once. Otherwise the map servers are asked, and if none answers, an older kept answer
+ * is used instead of failing.
+ */
 export async function fetchNearby(point: { lat: number; lon: number }, radiusM: number, now = new Date()): Promise<Place[]> {
   const key = `${point.lat.toFixed(3)},${point.lon.toFixed(3)},${Math.round(radiusM)}`
   let elements = cache.get(key)
   if (!elements) {
-    let pending = inFlight.get(key)
-    if (!pending) {
-      pending = queryOverpass(buildOverpassQuery(point.lat, point.lon, radiusM)).finally(() => inFlight.delete(key))
-      inFlight.set(key, pending)
+    const kept = readKept()
+    elements = pickKept(kept, point, radiusM, now.getTime(), FRESH_MS)?.elements
+    if (!elements) {
+      let pending = inFlight.get(key)
+      if (!pending) {
+        pending = queryOverpass(buildOverpassQuery(point.lat, point.lon, radiusM))
+          .then((found) => {
+            const slim = slimElements(found)
+            keepArea({ at: Date.now(), lat: point.lat, lon: point.lon, radius: radiusM, elements: slim })
+            return slim
+          })
+          .finally(() => inFlight.delete(key))
+        inFlight.set(key, pending)
+      }
+      try {
+        elements = await pending
+      } catch (e) {
+        const old = pickKept(kept, point, radiusM, now.getTime(), STALE_MS)
+        if (!old) throw e
+        elements = old.elements
+      }
     }
-    elements = await pending
     cache.set(key, elements)
   }
   return mapElements(elements, point, now)
