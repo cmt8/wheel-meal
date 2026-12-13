@@ -1,0 +1,216 @@
+import { describe, expect, it } from 'vitest'
+import { applyFilter } from './filter'
+import { formatDistance } from './format'
+import { isOpenAt } from './hours'
+import { buildOverpassQuery, mapElements, type OsmElement } from './osm'
+import { parseQuery } from './parser'
+import { newestVideosUrl, REVIEWERS, reviewSearchUrl } from './reviews'
+import { buildSearchUrl, parseSearch, playerUrl } from './youtube'
+import { containsTerm, normalize } from './text'
+import { indexAtPointer, pickWinner, sample, targetRotation, ticksCrossed } from './wheel'
+
+const ids = (q: string, drop: string[] = []) => parseQuery(q, drop).chips.map((c) => c.id)
+
+describe('text', () => {
+  it('normalises names', () => {
+    expect(normalize("McDonald's")).toBe('mcdonalds')
+    expect(normalize('Chick-fil-A')).toBe('chick fil a')
+    expect(normalize('Café Rio  Mexican Grill')).toBe('cafe rio mexican grill')
+  })
+  it('matches terms on whole words with an optional s', () => {
+    expect(containsTerm('mcdonalds', 'mcdonald')).toBe(true)
+    expect(containsTerm('the sonic drive in', 'sonic')).toBe(true)
+    expect(containsTerm('supersonic burgers', 'sonic')).toBe(false)
+    expect(containsTerm('taste a wok', 'a w')).toBe(false)
+    expect(containsTerm('a w restaurant', 'a w')).toBe(true)
+  })
+})
+
+describe('parser', () => {
+  it('reads includes and excludes', () => {
+    expect(ids('chicken or tacos, no pizza')).toEqual([
+      'include_category:chicken', 'include_category:mexican', 'exclude_category:pizza',
+    ])
+  })
+  it('reads brands, with their nicknames', () => {
+    const p = parseQuery("no mcdonalds but i want taco bell or canes")
+    expect(p.filter.excludeTerms).toEqual(['mcdonald'])
+    expect(p.filter.includeTerms).toEqual(['taco bell', 'raising cane'])
+    expect(p.chips.map((c) => c.label)).toEqual(['Taco Bell', "Raising Cane's", "Not McDonald's"])
+  })
+  it('handles "anything but" and "sick of"', () => {
+    expect(ids('anything but pizza')).toEqual(['exclude_category:pizza'])
+    expect(ids("I'm sick of burgers and fries")).toContain('exclude_category:burger')
+    expect(ids('tacos but not taco bell')).toEqual(['include_category:mexican', 'exclude_term:taco bell'])
+  })
+  it('reads distance, open now and delivery', () => {
+    const p = parseQuery('something sweet within 2 miles that delivers, open now')
+    expect(p.filter.includeCategories).toEqual(['dessert'])
+    expect(p.filter.maxDistanceM).toBeCloseTo(3218.688, 2)
+    expect(p.filter.openNow).toBe(true)
+    expect(p.filter.deliveryOnly).toBe(true)
+    expect(p.chips.map((c) => c.label)).toEqual(['Dessert', 'Within 2 mi', 'Open now', 'Delivery only'])
+    expect(p.unmatched).toEqual([])
+  })
+  it('reads km, decimals and number words', () => {
+    expect(parseQuery('pizza under 1.5 km').chips.map((c) => c.label)).toEqual(['Pizza', 'Within 1.5 km'])
+    expect(parseQuery('burgers within a mile').filter.maxDistanceM).toBeCloseTo(1609.344, 2)
+    expect(parseQuery('half a mile').filter.maxDistanceM).toBeCloseTo(804.672, 2)
+  })
+  it('lets exclusion win and reports what it did not understand', () => {
+    const p = parseQuery('pizza, no pizza, zorblax')
+    expect(p.filter.includeCategories).toEqual([])
+    expect(p.filter.excludeCategories).toEqual(['pizza'])
+    expect(p.unmatched).toEqual(['zorblax'])
+  })
+  it('drops removed chips', () => {
+    expect(ids('chicken, no pizza, open now', ['exclude_category:pizza', 'open_now'])).toEqual(['include_category:chicken'])
+  })
+  it('gives an empty filter for empty or filler text', () => {
+    expect(parseQuery('').chips).toEqual([])
+    expect(parseQuery('I want some food please').chips).toEqual([])
+    expect(parseQuery('I want some food please').unmatched).toEqual([])
+  })
+  it('expands vibe words', () => {
+    expect(parseQuery('spicy').filter.includeCategories).toEqual(['mexican', 'chicken', 'indian', 'asian'])
+  })
+})
+
+describe('hours', () => {
+  const at = (iso: string) => new Date(iso) // local time, no zone suffix
+  it('reads 24/7 and simple ranges', () => {
+    expect(isOpenAt('24/7', at('2026-12-14T03:00'))).toBe(true)
+    expect(isOpenAt('Mo-Fr 09:00-17:00', at('2026-12-14T10:00'))).toBe(true) // Monday
+    expect(isOpenAt('Mo-Fr 09:00-17:00', at('2026-12-14T18:00'))).toBe(false)
+    expect(isOpenAt('Mo-Fr 09:00-17:00', at('2026-12-13T10:00'))).toBe(false) // Sunday
+  })
+  it('reads lists, several ranges and overrides', () => {
+    const spec = 'Mo-Th 10:30-22:00; Fr,Sa 10:30-23:00; Su 11:00-14:00,16:00-21:00'
+    expect(isOpenAt(spec, at('2026-12-18T22:30'))).toBe(true) // Friday
+    expect(isOpenAt(spec, at('2026-12-17T22:30'))).toBe(false) // Thursday
+    expect(isOpenAt(spec, at('2026-12-13T15:00'))).toBe(false) // Sunday gap
+    expect(isOpenAt('Mo-Su 10:00-22:00; Tu off', at('2026-12-15T12:00'))).toBe(false) // Tuesday
+  })
+  it('handles hours past midnight', () => {
+    expect(isOpenAt('Fr-Sa 18:00-02:00', at('2026-12-13T01:00'))).toBe(true) // Sunday 1am, from Saturday
+    expect(isOpenAt('Fr-Sa 18:00-02:00', at('2026-12-13T03:00'))).toBe(false)
+    expect(isOpenAt('10:00-24:00', at('2026-12-13T23:59'))).toBe(true)
+    expect(isOpenAt('Sa-Mo 08:00-12:00', at('2026-12-13T09:00'))).toBe(true) // wraps the week
+  })
+  it('says unknown rather than guess', () => {
+    expect(isOpenAt(undefined, at('2026-12-13T12:00'))).toBeNull()
+    expect(isOpenAt('sunrise-sunset', at('2026-12-13T12:00'))).toBeNull()
+    expect(isOpenAt('Mo-Fr 09:00-17:00; Dec 25 off', at('2026-12-14T10:00'))).toBeNull()
+    expect(isOpenAt('Mo-Fr 09:00+', at('2026-12-14T10:00'))).toBeNull()
+  })
+  it('ignores public holiday rules', () => {
+    expect(isOpenAt('Mo-Su 08:00-20:00; PH off', at('2026-12-14T10:00'))).toBe(true)
+  })
+})
+
+const ORIGIN = { lat: 39.1638, lon: -89.7674 }
+const ELEMENTS: OsmElement[] = [
+  { type: 'node', id: 1, lat: 39.17, lon: -89.767, tags: { amenity: 'fast_food', name: "McDonald's", brand: "McDonald's", cuisine: 'burger', opening_hours: '24/7' } },
+  { type: 'node', id: 2, lat: 39.2, lon: -89.76, tags: { amenity: 'fast_food', name: "McDonald's", brand: "McDonald's" } },
+  { type: 'way', id: 3, center: { lat: 39.165, lon: -89.77 }, tags: { amenity: 'restaurant', name: 'Thai Garden', cuisine: 'thai;sushi', delivery: 'yes', 'addr:housenumber': '12', 'addr:street': 'Main St', website: 'thaigarden.example' } },
+  { type: 'node', id: 4, lat: 39.16, lon: -89.76, tags: { amenity: 'fast_food', name: 'Local Dogs', cuisine: 'hot_dog', delivery: 'no' } },
+  { type: 'node', id: 5, lat: 39.16, lon: -89.76, tags: { amenity: 'fast_food', cuisine: 'pizza' } },
+  { type: 'node', id: 6, lat: 39.161, lon: -89.765, tags: { amenity: 'cafe', name: 'Dutch Bros Coffee', brand: 'Dutch Bros' } },
+  { type: 'node', id: 7, lat: 39.162, lon: -89.766, tags: { amenity: 'fast_food', name: 'Mystery Shack' } },
+]
+
+describe('map lookup', () => {
+  const places = mapElements(ELEMENTS, ORIGIN, new Date('2026-12-13T12:00'))
+  it('builds the query', () => {
+    const q = buildOverpassQuery(39.1638, -89.7674, 4828)
+    expect(q).toContain('nwr["amenity"="fast_food"](around:4828,39.16380,-89.76740);')
+    expect(q).toContain('out center tags;')
+  })
+  it('maps, drops and de-duplicates', () => {
+    expect(places.map((p) => p.name)).toEqual(['Mystery Shack', 'Thai Garden', 'Dutch Bros Coffee', "McDonald's"])
+    const mc = places.find((p) => p.name === "McDonald's")!
+    expect(mc.id).toBe('osm:node/1')
+    expect(mc.locationsNearby).toBe(2)
+    expect(mc.category).toBe('burger')
+    expect(mc.delivery).toBe('likely')
+    expect(mc.openNow).toBe(true)
+    expect(mc.links.doordash).toBe("https://www.doordash.com/search/store/McDonald's/")
+  })
+  it('reads tags', () => {
+    const thai = places.find((p) => p.name === 'Thai Garden')!
+    expect(thai.categories).toEqual(['asian', 'sushi'])
+    expect(thai.delivery).toBe('yes')
+    expect(thai.address).toBe('12 Main St')
+    expect(thai.links.website).toBe('https://thaigarden.example')
+    expect(thai.links.ubereats).toBe('https://www.ubereats.com/search?q=Thai%20Garden')
+    expect(places.find((p) => p.name === 'Dutch Bros Coffee')!.category).toBe('coffee')
+    expect(places.find((p) => p.name === 'Mystery Shack')!.category).toBe('other')
+  })
+  it('applies a filter', () => {
+    const names = (q: string) => applyFilter(places, parseQuery(q).filter).map((p) => p.name)
+    expect(names('burgers')).toEqual(["McDonald's"])
+    expect(names('no mcdonalds')).toEqual(['Mystery Shack', 'Thai Garden', 'Dutch Bros Coffee'])
+    expect(names('sushi or coffee')).toEqual(['Thai Garden', 'Dutch Bros Coffee'])
+    expect(names('delivers')).toEqual(['Thai Garden', "McDonald's"])
+    expect(names('within 0.3 miles')).not.toContain("McDonald's")
+    expect(names('')).toHaveLength(4)
+  })
+})
+
+describe('wheel', () => {
+  const rng = (seed: number) => () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0
+    return seed / 2 ** 32
+  }
+  it('always lands on the winner it picked', () => {
+    const r = rng(7)
+    let rotation = 0
+    for (let trial = 0; trial < 2000; trial++) {
+      const count = 1 + Math.floor(r() * 12)
+      const winner = pickWinner(count, r)
+      const turns = 1 + Math.floor(r() * 8)
+      const target = targetRotation(rotation, winner, count, turns, r)
+      expect(target - rotation).toBeGreaterThanOrEqual(360 * turns)
+      expect(target - rotation).toBeLessThan(360 * (turns + 1))
+      expect(indexAtPointer(target, count)).toBe(winner)
+      rotation = target
+    }
+  })
+  it('samples without repeats', () => {
+    const s = sample([1, 2, 3, 4, 5, 6, 7, 8], 5, rng(3))
+    expect(new Set(s).size).toBe(5)
+    expect(sample([1, 2], 10, rng(3))).toHaveLength(2)
+  })
+  it('counts ticks', () => {
+    expect(ticksCrossed(0, 360, 8)).toBe(8)
+    expect(ticksCrossed(10, 40, 8)).toBe(0)
+    expect(ticksCrossed(40, 50, 8)).toBe(1)
+  })
+  it('formats distance', () => {
+    expect(formatDistance(1287)).toBe('0.8 mi')
+    expect(formatDistance(100)).toBe('330 ft')
+    expect(formatDistance(20000)).toBe('12 mi')
+  })
+  it('builds review links', () => {
+    expect(reviewSearchUrl(REVIEWERS.reviewbrah, "Wendy's ")).toBe('https://www.youtube.com/@TheReportOfTheWeek/search?query=Wendy\'s')
+    expect(reviewSearchUrl(REVIEWERS.wayne, 'Mom & Pop Diner')).toBe('https://www.youtube.com/@DangItsWayne/search?query=Mom%20%26%20Pop%20Diner')
+    expect(newestVideosUrl(REVIEWERS.wayne)).toBe('https://www.youtube.com/@DangItsWayne/videos')
+  })
+  it('asks YouTube for one video about a place on the right channel', () => {
+    const url = new URL(buildSearchUrl(REVIEWERS.wayne.channelId, ' Taco Bell ', ' abc '))
+    expect(url.origin + url.pathname).toBe('https://www.googleapis.com/youtube/v3/search')
+    expect(url.searchParams.get('channelId')).toBe('UC6h9CDGqxtBCVm3q6dqF9XA')
+    expect(url.searchParams.get('q')).toBe('Taco Bell')
+    expect(url.searchParams.get('type')).toBe('video')
+    expect(url.searchParams.get('maxResults')).toBe('1')
+    expect(url.searchParams.get('key')).toBe('abc')
+    expect(REVIEWERS.reviewbrah.channelId).toBe('UCeR0n8d3ShTn_yrMhpwyE1Q')
+  })
+  it('reads the search answer', () => {
+    const body = { items: [{ id: { videoId: 'bad' } }, { id: { videoId: 'abcDEF_-123' }, snippet: { title: 'Wendy&#39;s &amp; Fries' } }] }
+    expect(parseSearch(body)).toEqual({ id: 'abcDEF_-123', title: "Wendy's & Fries" })
+    expect(parseSearch({ items: [] })).toBeNull()
+    expect(parseSearch({ error: { code: 403 } })).toBeNull()
+    expect(playerUrl('abcDEF_-123')).toBe('https://www.youtube-nocookie.com/embed/abcDEF_-123')
+  })
+})

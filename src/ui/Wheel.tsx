@@ -1,0 +1,195 @@
+import { forwardRef, useImperativeHandle, useRef } from 'react'
+import ensoUrl from '../assets/enso.png'
+import heartUrl from '../assets/hub_heart.svg'
+import starUrl from '../assets/pointer_star.svg'
+import type { Place, ThemeId } from '../core/types'
+import { normalizeDeg, targetRotation, ticksCrossed } from '../core/wheel'
+
+export interface WheelHandle {
+  /** Spins to wedge `winner` and resolves when the wheel has stopped. */
+  spin(winner: number): Promise<void>
+}
+
+interface Props {
+  places: Place[]
+  theme: ThemeId
+  /** Called each time a wedge boundary passes the pointer. `slow` is true near the end of a spin. */
+  onTick?: (slow: boolean) => void
+}
+
+const CANDY = ['#FF7EB6', '#FFE66D', '#7CC8FF', '#FFFFFF', '#9BE8C4', '#C9A7FF']
+const INK = '#2B1B4A'
+
+const reducedMotion = () =>
+  typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+
+/** Position of a point at `deg` clockwise from 12 o'clock, `r` from the centre. */
+function polar(deg: number, r: number): [number, number] {
+  const rad = (deg * Math.PI) / 180
+  return [r * Math.sin(rad), -r * Math.cos(rad)]
+}
+
+function wedgePath(i: number, n: number, r: number): string {
+  const a = 360 / n
+  const [x1, y1] = polar(i * a, r)
+  const [x2, y2] = polar((i + 1) * a, r)
+  return `M0 0L${x1.toFixed(2)} ${y1.toFixed(2)}A${r} ${r} 0 0 1 ${x2.toFixed(2)} ${y2.toFixed(2)}Z`
+}
+
+/** Fits a name on its wedge: squeezes a little first, then shortens. */
+function fitLabel(name: string, fontSize: number, room: number, glyph: number): { text: string; squeeze?: number } {
+  const width = (s: string) => s.length * fontSize * glyph
+  if (width(name) <= room) return { text: name }
+  if (width(name) <= room * 1.22) return { text: name, squeeze: room }
+  const max = Math.max(4, Math.floor((room * 1.22) / (fontSize * glyph)) - 1)
+  return { text: name.slice(0, max).trimEnd() + '…', squeeze: room }
+}
+
+export const Wheel = forwardRef<WheelHandle, Props>(function Wheel({ places, theme, onTick }, ref) {
+  const group = useRef<SVGGElement>(null)
+  const pointer = useRef<SVGGElement>(null)
+  const rotation = useRef(0)
+  const tickRef = useRef(onTick)
+  tickRef.current = onTick
+
+  const n = places.length
+  const setRotation = (deg: number) => {
+    rotation.current = deg
+    group.current?.setAttribute('transform', `rotate(${deg.toFixed(3)})`)
+  }
+
+  useImperativeHandle(ref, () => ({
+    spin(winner: number) {
+      return new Promise<void>((resolve) => {
+        const reduce = reducedMotion()
+        const zen = theme === 'zen'
+        const turns = reduce ? 1 : zen ? 3 : 8
+        const duration = reduce ? 900 : zen ? 8000 : 4200
+        const settle = reduce || zen ? 0 : 520
+        const from = normalizeDeg(rotation.current)
+        const to = targetRotation(from, winner, n, turns)
+        const ease = zen ? (t: number) => 1 - (1 - t) ** 3 : (t: number) => 1 - (1 - t) ** 4
+        const start = performance.now()
+        let last = from
+
+        const frame = (now: number) => {
+          const elapsed = now - start
+          if (elapsed < duration) {
+            const t = elapsed / duration
+            const deg = from + (to - from) * ease(t)
+            const crossed = ticksCrossed(last, deg, n)
+            if (crossed > 0) {
+              tickRef.current?.(t > 0.55)
+              pointer.current?.animate(
+                [{ transform: 'rotate(0deg)' }, { transform: `rotate(${zen ? -5 : -16}deg)` }, { transform: 'rotate(0deg)' }],
+                { duration: zen ? 260 : 110, easing: 'ease-out' },
+              )
+            }
+            last = deg
+            setRotation(deg)
+            requestAnimationFrame(frame)
+          } else if (elapsed < duration + settle) {
+            // A small wobble after the stop. It stays well inside the winning wedge.
+            const u = (elapsed - duration) / settle
+            setRotation(to + 2.2 * Math.exp(-4 * u) * Math.sin(u * Math.PI * 4))
+            requestAnimationFrame(frame)
+          } else {
+            setRotation(normalizeDeg(to))
+            resolve()
+          }
+        }
+        requestAnimationFrame(frame)
+      })
+    },
+  }))
+
+  const a = n > 0 ? 360 / n : 360
+  const fontSize = theme === 'zen' ? (n <= 6 ? 8 : n <= 8 ? 7.4 : n <= 10 ? 6.6 : 6) : n <= 6 ? 9.6 : n <= 8 ? 8.6 : n <= 10 ? 7.6 : 6.9
+
+  return (
+    <svg className="wheel" viewBox="-110 -122 220 236" role="img" aria-label={`Wheel with ${n} places`}>
+      {theme === 'anime' ? (
+        <>
+          <circle cx="0" cy="6" r="99" fill={INK} />
+          <g ref={group} transform={`rotate(${rotation.current})`}>
+            {n <= 1 ? (
+              <circle r="96" fill={CANDY[0]} />
+            ) : (
+              places.map((p, i) => {
+                let fill = CANDY[i % CANDY.length]
+                if (i === n - 1 && fill === CANDY[0]) fill = CANDY[3]
+                return <path key={p.id} d={wedgePath(i, n, 96)} fill={fill} stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
+              })
+            )}
+            {places.map((p, i) => {
+              const label = fitLabel(p.name, fontSize, 62, 0.56)
+              return (
+                <text
+                  key={p.id}
+                  className="wheel-label"
+                  transform={`rotate(${(i + 0.5) * a - 90})`}
+                  x="89"
+                  y="0"
+                  textAnchor="end"
+                  dominantBaseline="central"
+                  fontSize={fontSize}
+                  textLength={label.squeeze}
+                  lengthAdjust={label.squeeze ? 'spacingAndGlyphs' : undefined}
+                >
+                  {label.text}
+                </text>
+              )
+            })}
+            <circle r="96" fill="none" stroke={INK} strokeWidth="5.5" />
+            <circle r="96" fill="none" stroke="#fff" strokeWidth="1.6" />
+            {Array.from({ length: Math.max(n, 6) * 2 }, (_, i) => {
+              const [x, y] = polar((i * 360) / (Math.max(n, 6) * 2), 96)
+              return <circle key={i} cx={x} cy={y} r="1.9" fill={i % 2 ? '#FFE66D' : '#fff'} stroke={INK} strokeWidth="0.7" />
+            })}
+          </g>
+          <circle r="17" fill="#fff" stroke={INK} strokeWidth="3.2" />
+          <image href={heartUrl} x="-12" y="-10.4" width="24" height="22.4" />
+          <g ref={pointer} className="wheel-pointer">
+            <image href={starUrl} x="-17" y="-121" width="34" height="38.5" />
+          </g>
+        </>
+      ) : (
+        <>
+          <g ref={group} transform={`rotate(${rotation.current})`}>
+            <image href={ensoUrl} x="-104" y="-104" width="208" height="208" />
+            {n > 1 &&
+              places.map((p, i) => {
+                const [x1, y1] = polar(i * a, 20)
+                const [x2, y2] = polar(i * a, 66)
+                return <line key={p.id} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#1F1D1A" strokeOpacity="0.16" strokeWidth="0.5" />
+              })}
+            {places.map((p, i) => {
+              const label = fitLabel(p.name, fontSize, 46, 0.5)
+              return (
+                <text
+                  key={p.id}
+                  className="wheel-label"
+                  transform={`rotate(${(i + 0.5) * a - 90})`}
+                  x="66"
+                  y="0"
+                  textAnchor="end"
+                  dominantBaseline="central"
+                  fontSize={fontSize}
+                  textLength={label.squeeze}
+                  lengthAdjust={label.squeeze ? 'spacingAndGlyphs' : undefined}
+                >
+                  {label.text}
+                </text>
+              )
+            })}
+          </g>
+          <circle r="2.2" fill="#1F1D1A" />
+          <g ref={pointer} className="wheel-pointer">
+            <line x1="0" y1="-112" x2="0" y2="-97" stroke="#C0392B" strokeWidth="1.1" strokeLinecap="round" />
+            <circle cx="0" cy="-93" r="3.6" fill="#C0392B" />
+          </g>
+        </>
+      )}
+    </svg>
+  )
+})
