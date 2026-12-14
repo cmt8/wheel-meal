@@ -54,6 +54,7 @@ run in the browser.
 - The burst behind a pick is never cut by a box of the layout. It fades out by its own mask, the
   page itself clips anything past its edges, and where the window has room it is sized so the
   whole ring fits.
+- If the app has not drawn a few seconds after the page loads (for example from an incomplete cached copy), the page fetches a fresh copy once, and after that shows a plain message with a Load again button. An error while drawing shows the same kind of message instead of a blank page.
 
 ## Open it
 

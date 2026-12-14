@@ -2642,3 +2642,27 @@ html[data-theme='zen'] .reviews-chibi {
     bottom: calc(100% + min(36vw, 190px));
   }
 }
+
+/* Shown only if the app stops while drawing. */
+.start-broken {
+  min-height: 100dvh;
+  display: grid;
+  place-content: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+  color: var(--ink, #2b2320);
+}
+.start-broken p {
+  margin: 0;
+}
+.start-broken button {
+  justify-self: center;
+  padding: 10px 20px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--ink, #2b2320);
+  color: var(--bg, #fbf4e6);
+  font: inherit;
+  cursor: pointer;
+}
