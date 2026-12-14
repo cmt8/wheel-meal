@@ -27,6 +27,7 @@ export const DEFAULT_SETTINGS: Settings = {
   history: [],
   wayneMode: false,
   reviewerShown: true,
+  doorDashOnly: false,
 }
 
 /** Saved settings, or the defaults. Storage can be missing or blocked, so this never throws. */
@@ -59,6 +60,7 @@ export function loadSettings(): Settings {
       history: Array.isArray(merged.history) ? merged.history.slice(0, HISTORY_LIMIT) : [],
       wayneMode: merged.wayneMode === true,
       reviewerShown: merged.reviewerShown !== false,
+      doorDashOnly: merged.doorDashOnly === true,
     }
   } catch {
     return DEFAULT_SETTINGS

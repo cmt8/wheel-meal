@@ -8,6 +8,13 @@ export interface GeoPoint {
 
 /** 'no' means the map says the place does not deliver itself; a delivery app may still carry it. */
 export type Delivery = 'yes' | 'likely' | 'unknown' | 'no'
+/**
+ * Whether a place is on DoorDash, as far as the app can tell without asking DoorDash.
+ * 'listed': the map entry links to DoorDash or names it as a delivery partner.
+ * 'chain': a chain that DoorDash carries in most of the US (the app's own list, not checked with DoorDash).
+ * 'unknown': no sign either way. Many local places are on DoorDash with no sign on the map.
+ */
+export type DoorDash = 'listed' | 'chain' | 'unknown'
 
 export interface PlaceLinks {
   maps: string
@@ -33,6 +40,7 @@ export interface Place {
   openNow: boolean | null
   hours?: string
   delivery: Delivery
+  doorDash: DoorDash
   /** Fast food, a chain, or a place the map tags for delivery. These come up on the wheel more often. */
   quick: boolean
   locationsNearby: number
@@ -121,4 +129,6 @@ export interface Settings {
   wayneMode: boolean
   /** The reviewer's drawing stands by the status and speaks after a pick. Off hides it. */
   reviewerShown: boolean
+  /** Only places that are on DoorDash, as far as the app can tell, go on the wheel. */
+  doorDashOnly: boolean
 }

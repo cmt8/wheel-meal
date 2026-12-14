@@ -189,6 +189,9 @@ const B = (name: string, term: string, category: string, delivers: boolean, alia
   name, term, category, delivers, aliases,
 })
 
+/** Chains on the list above that deliver, but not through DoorDash. */
+export const NOT_ON_DOORDASH: ReadonlySet<string> = new Set(['domino'])
+
 export const BRANDS: Brand[] = [
   // Burgers
   B("McDonald's", 'mcdonald', 'burger', true, ['mcdonalds', 'mcd', 'mcds', 'mickey ds', 'maccas', 'golden arches']),

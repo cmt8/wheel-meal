@@ -55,6 +55,7 @@ run in the browser.
   page itself clips anything past its edges, and where the window has room it is sized so the
   whole ring fits.
 - If the app has not drawn a few seconds after the page loads (for example from an incomplete cached copy), the page fetches a fresh copy once, and after that shows a plain message with a Load again button. An error while drawing shows the same kind of message instead of a blank page.
+- Settings has an "Only places on DoorDash" switch, off by default. DoorDash has no lookup a web page can use, so a place counts when its map entry links to DoorDash or names it as a delivery partner, or when it is a chain that DoorDash carries in most of the US (the app's own list). Local places that are on DoorDash with no sign on the map are left off while it is on.
 
 ## Open it
 

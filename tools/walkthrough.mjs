@@ -237,6 +237,33 @@ try {
   await page.getByRole('button', { name: 'All', exact: true }).click()
   await page.getByRole('button', { name: 'Close' }).click()
   await page.getByText('22 places within 3 mi.').waitFor({ timeout: 5000 })
+  // The DoorDash switch keeps the wheel to chains DoorDash carries and places the map links to DoorDash.
+  {
+    await page.getByRole('button', { name: 'Settings' }).click()
+    await page.waitForTimeout(400)
+    const ddSwitch = page.getByRole('switch', { name: 'Only places on DoorDash' })
+    if ((await ddSwitch.count()) !== 1) errors.push('Settings has no DoorDash switch')
+    else {
+      if ((await ddSwitch.getAttribute('aria-checked')) !== 'false') errors.push('the DoorDash switch should start off')
+      await ddSwitch.click()
+      await page.waitForTimeout(300)
+      await ddSwitch.scrollIntoViewIfNeeded()
+      await shot('10b-doordash-switch')
+      await page.getByRole('button', { name: 'Close' }).click()
+      await page.waitForTimeout(500)
+      const status = (await page.locator('.status-line, [class*="status"]').allInnerTexts()).join(' | ')
+      const m = status.match(/(\d+) places on DoorDash within 3 mi\./)
+      if (!m) errors.push('DoorDash on: status should count places on DoorDash, got: ' + status)
+      // Domino's, Dutch Bros, the teriyaki shop and the diner have no sign of DoorDash.
+      else if (Number(m[1]) !== 18) errors.push('DoorDash on: expected 18 places, got ' + m[1])
+      const onWheel = await page.locator('main').innerText()
+      if (/Domino|Dutch Bros|Corner Teriyaki|Diner/.test(onWheel)) errors.push('DoorDash on: a place with no sign of DoorDash is on the wheel')
+      if ((await page.getByRole('button', { name: 'Show places that may not be on DoorDash' }).count()) !== 1) errors.push('DoorDash on: no On DoorDash chip')
+      await shot('10c-doordash-on')
+      await page.getByRole('button', { name: 'Show places that may not be on DoorDash' }).click()
+      await page.getByText('22 places within 3 mi.').waitFor({ timeout: 5000 })
+    }
+  }
   await shot('11-anime-all-places')
 
   // Every theme, on a phone: the wheel, the pick, and nothing scrolling sideways.

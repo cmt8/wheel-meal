@@ -4,7 +4,7 @@ import chibiWayne from './assets/chibi_wayne.svg'
 import { applyFilter, filterNotes } from './core/filter'
 import { formatDistance, milesToMeters, openText } from './core/format'
 import { loadSiteConfig } from './core/config'
-import { LookupError, fetchNearby, geocodeZip, labelFor } from './core/osm'
+import { LookupError, fetchNearby, geocodeZip, labelFor, onDoorDash } from './core/osm'
 import { nearbyWords, parseQuery } from './core/parser'
 import { HISTORY_LIMIT, RADIUS_CHOICES, WHEEL_MAX, loadSettings, saveSettings, wheelCount } from './core/storage'
 import { newestVideosUrl, REVIEWERS, reviewerLine, reviewSearchUrl } from './core/reviews'
@@ -223,9 +223,12 @@ export default function App() {
   // The loaded places teach the filter their cuisines and names, so anything the map has nearby can be named.
   const nearby = useMemo(() => nearbyWords(all), [all])
   const parsed = useMemo(() => parseQuery(settings.query, drop, nearby), [settings.query, drop, nearby])
+  const doorDashOnly = settings.doorDashOnly
+  // With the DoorDash switch on, only places that are on DoorDash, as far as the app can tell, are dealt.
+  const pool = useMemo(() => (doorDashOnly ? onDoorDash(all) : all), [all, doorDashOnly])
   const candidates = useMemo(
-    () => applyFilter(all, parsed.filter).filter((p) => !vetoed.includes(p.id)),
-    [all, parsed, vetoed],
+    () => applyFilter(pool, parsed.filter).filter((p) => !vetoed.includes(p.id)),
+    [pool, parsed, vetoed],
   )
 
   // Deal a fresh wheel whenever the list of candidates changes.
@@ -349,7 +352,8 @@ export default function App() {
   }
 
   const needsLocation = !location
-  const filtered = !isEmpty(parsed)
+  const queried = !isEmpty(parsed)
+  const filtered = queried || doorDashOnly
   const notes = filterNotes(parsed, all, load === 'ok' ? radiusMiles : null)
   const total = all.length
   const empty = load === 'ok' && wheel.length === 0
@@ -365,11 +369,13 @@ export default function App() {
     status = "Couldn't get places from the map servers."
     pose = 'pout'
   } else if (empty) {
-    status = vetoed.length && candidates.length === 0 && applyFilter(all, parsed.filter).length > 0
+    status = vetoed.length && candidates.length === 0 && applyFilter(pool, parsed.filter).length > 0
       ? "You've turned down every place on the list."
-      : filtered
-        ? 'Nothing nearby matches that filter.'
-        : `No places within ${radiusMiles} mi.`
+      : doorDashOnly && pool.length === 0 && total > 0
+        ? `None of the ${total} places within ${radiusMiles} mi are known to be on DoorDash.`
+        : filtered
+          ? 'Nothing nearby matches that filter.'
+          : `No places within ${radiusMiles} mi.`
     pose = 'pout'
   } else if (spinning) {
     status = plinko ? 'Dropping…' : 'Spinning…'
@@ -384,7 +390,7 @@ export default function App() {
         ? `Each drop puts ${PLINKO_SLOTS} of ${shown} places on the board.`
         : candidates.length > shown
           ? `${shown} of ${candidates.length} places are on the ${plinko ? 'board' : 'wheel'}.`
-          : `${shown} ${shown === 1 ? 'place' : 'places'} within ${radiusMiles} mi${filtered ? (shown === 1 ? ' matches your filter' : ' match your filter') : ''}.`
+          : `${shown} ${shown === 1 ? 'place' : 'places'}${doorDashOnly && !queried ? ' on DoorDash' : ''} within ${radiusMiles} mi${queried ? (shown === 1 ? ' matches your filter' : ' match your filter') : ''}.`
   }
 
   const showPick = winner !== null && !spinning
@@ -549,8 +555,14 @@ export default function App() {
           </button>
         )}
       </div>
-      {parsed.chips.length > 0 && (
+      {(parsed.chips.length > 0 || doorDashOnly) && (
         <div className="chips">
+          {doorDashOnly && (
+            <button className="chip chip-flag" onClick={() => update({ doorDashOnly: false })} disabled={spinning} aria-label="Show places that may not be on DoorDash">
+              On DoorDash
+              {Icon.close}
+            </button>
+          )}
           {parsed.chips.map((chip) => (
             <button key={chip.id} className={`chip chip-${chip.kind}`} onClick={() => setDrop((d) => [...d, chip.id])} disabled={spinning} aria-label={`Remove ${chip.label}`}>
               {chip.label}
@@ -886,6 +898,13 @@ export default function App() {
           <Toggle label="Sound" value={settings.sound} onChange={(v) => update({ sound: v })} />
           <Toggle label="Vibration" value={settings.haptics} onChange={(v) => update({ haptics: v })} />
           <Toggle label="Reviewer chibi" value={settings.reviewerShown} onChange={(v) => update({ reviewerShown: v })} />
+          <div className="field">
+            <Toggle label="Only places on DoorDash" value={doorDashOnly} onChange={(v) => update({ doorDashOnly: v })} />
+            <p className="fineprint">
+              DoorDash can't be asked from here, so this keeps chains that DoorDash carries and places the map links to DoorDash.
+              Local places that are on DoorDash with no sign on the map are left off.
+            </p>
+          </div>
           {settings.history.length > 0 && (
             <div className="field">
               <div className="field-label">Recent picks</div>

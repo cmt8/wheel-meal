@@ -1,9 +1,9 @@
 // Finds places to eat near a point from OpenStreetMap, straight from the browser. No server, no key.
 
-import { BRAND_CUISINES, CUISINES, categoryById } from './foodbook'
+import { BRAND_CUISINES, CUISINES, NOT_ON_DOORDASH, categoryById } from './foodbook'
 import { isOpenAt } from './hours'
 import { brandFor, normalize } from './text'
-import type { Delivery, GeoPoint, Place } from './types'
+import type { Delivery, DoorDash, GeoPoint, Place } from './types'
 
 // Public Overpass servers, in the order they are tried. The first is tried at once; each next
 // one starts when the one before fails or has been quiet for a few seconds. First answer wins.
@@ -105,6 +105,41 @@ function httpsUrl(raw: string | undefined): string | undefined {
   return undefined
 }
 
+/** True when a tag value is an https page on doordash.com. */
+function isDoorDashPage(value: string): boolean {
+  return value.split(';').some((part) => {
+    const raw = part.trim()
+    if (!/doordash\.com/i.test(raw)) return false
+    try {
+      const host = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`).hostname.toLowerCase()
+      return host === 'doordash.com' || host.endsWith('.doordash.com')
+    } catch {
+      return false
+    }
+  })
+}
+
+/**
+ * How sure the app is that a place is on DoorDash. Nothing here asks DoorDash itself, which has no
+ * lookup a web page can use: it reads the map entry, then the app's list of chains.
+ */
+export function doorDashFor(tags: Record<string, string>, brand: { term: string; delivers: boolean } | undefined): DoorDash {
+  const named = Object.entries(tags).some(([key, value]) => {
+    if (/^(no|none)$/i.test(value.trim())) return false
+    if (/doordash/i.test(key)) return true
+    if (/^delivery(:|$)/i.test(key) && /\bdoor ?dash\b/i.test(value)) return true
+    return isDoorDashPage(value)
+  })
+  if (named) return 'listed'
+  if (brand?.delivers && !NOT_ON_DOORDASH.has(brand.term)) return 'chain'
+  return 'unknown'
+}
+
+/** The places that are on DoorDash, as far as the app can tell. */
+export function onDoorDash(places: readonly Place[]): Place[] {
+  return places.filter((p) => p.doorDash !== 'unknown')
+}
+
 /**
  * Turns Overpass elements into places: one per name (the nearest), sorted nearest first.
  * Only an element with no name or no position is dropped.
@@ -146,6 +181,7 @@ export function mapElements(elements: readonly OsmElement[], origin: { lat: numb
       openNow: isOpenAt(tags.opening_hours, now),
       hours: tags.opening_hours,
       delivery,
+      doorDash: doorDashFor(tags, brand),
       quick,
       locationsNearby: 1,
       links: {
@@ -317,7 +353,9 @@ const inFlight = new Map<string, Promise<OsmElement[]>>()
 
 // ---- The last answers, kept on the device so the next visit does not wait for a map server ----
 
-const PLACES_KEY = 'wheel-meal:places:v1'
+// v2 also keeps the tags that name DoorDash. The v1 copy lacks them and is cleared.
+const PLACES_KEY = 'wheel-meal:places:v2'
+const OLD_PLACES_KEYS = ['wheel-meal:places:v1']
 /** An answer this new is used as it is. Places to eat do not change by the hour. */
 const FRESH_MS = 24 * 3_600_000
 /** An older answer is used only when no map server answers. */
@@ -354,6 +392,10 @@ export function slimElements(elements: readonly OsmElement[]): OsmElement[] {
     if (lat == null || lon == null || !el.tags) continue
     const tags: Record<string, string> = {}
     for (const key of KEPT_TAGS) if (el.tags[key] != null) tags[key] = el.tags[key]
+    // Anything that names DoorDash, so the DoorDash switch reads a kept answer the same as a fresh one.
+    for (const [key, value] of Object.entries(el.tags)) {
+      if (/doordash/i.test(key) || /^delivery:/i.test(key) || /doordash/i.test(value)) tags[key] = value
+    }
     out.push({ type: el.type, id: el.id, lat, lon, tags })
   }
   return out
@@ -400,6 +442,11 @@ function readKept(): KeptArea[] {
 }
 
 function keepArea(area: KeptArea): void {
+  try {
+    for (const key of OLD_PLACES_KEYS) localStorage.removeItem(key)
+  } catch {
+    // Storage can be off; nothing to clear then.
+  }
   const others = readKept().filter(
     (a) => !(Math.round(a.radius) === Math.round(area.radius) && haversineM(a.lat, a.lon, area.lat, area.lon) <= 250),
   )

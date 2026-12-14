@@ -3,7 +3,7 @@ import { parseSiteConfig } from './config'
 import { applyFilter, filterNotes, servesCuisine } from './filter'
 import { formatDistance } from './format'
 import { isOpenAt } from './hours'
-import { buildOverpassQuery, LookupError, mapElements, OVERPASS_ENDPOINTS, pickKept, queryOverpass, slimElements, type OsmElement } from './osm'
+import { buildOverpassQuery, LookupError, mapElements, onDoorDash, OVERPASS_ENDPOINTS, pickKept, queryOverpass, slimElements, type OsmElement } from './osm'
 import { nearbyWords, parseQuery } from './parser'
 import { boardFor, dealBoard, dropPath, PLINKO_SLOTS, slotLines, slotOfColumn } from './plinko'
 import { THEMES } from './types'
@@ -726,5 +726,47 @@ describe('saved settings', () => {
     expect(withSaved({ theme: 'zen' }).theme).toBe('minimal')
     expect(withSaved({ theme: 'no such theme' }).theme).toBe('drivein')
     expect(withSaved({ reviewerShown: false }).reviewerShown).toBe(false)
+  })
+})
+
+describe('DoorDash', () => {
+  const place = (tags: Record<string, string>) =>
+    mapElements([{ type: 'node', id: 1, lat: 39.16, lon: -89.76, tags: { amenity: 'restaurant', ...tags } }], { lat: 39.16, lon: -89.76 }, new Date())[0]
+
+  it('counts a map entry that links to DoorDash or names it as a delivery partner', () => {
+    expect(place({ name: 'Sample Noodle House', 'delivery:partner': 'doordash;ubereats' }).doorDash).toBe('listed')
+    expect(place({ name: 'Sample Noodle House', 'delivery:doordash': 'yes' }).doorDash).toBe('listed')
+    expect(place({ name: 'Sample Noodle House', 'contact:doordash': 'https://www.doordash.com/store/sample-123/' }).doorDash).toBe('listed')
+    expect(place({ name: 'Sample Noodle House', website: 'https://order.doordash.com/sample' }).doorDash).toBe('listed')
+  })
+
+  it('does not count a no, a look-alike address or a place that only delivers', () => {
+    expect(place({ name: 'Sample Noodle House', 'delivery:doordash': 'no' }).doorDash).toBe('unknown')
+    expect(place({ name: 'Sample Noodle House', website: 'https://doordash.com.example.net/' }).doorDash).toBe('unknown')
+    expect(place({ name: 'Sample Noodle House', delivery: 'yes' }).doorDash).toBe('unknown')
+    expect(place({ name: 'Sample Noodle House', amenity: 'fast_food' }).doorDash).toBe('unknown')
+  })
+
+  it('counts chains that DoorDash carries, but not ones that deliver another way', () => {
+    expect(place({ name: 'Taco Bell', amenity: 'fast_food' }).doorDash).toBe('chain')
+    expect(place({ name: "Domino's", amenity: 'fast_food' }).doorDash).toBe('unknown')
+    expect(place({ name: 'Waffle House' }).doorDash).toBe('unknown')
+  })
+
+  it('keeps only those places when asked', () => {
+    const list = [place({ name: 'Taco Bell' }), place({ name: 'Sample Noodle House' }), place({ name: 'Sample Diner', 'delivery:partner': 'DoorDash' })]
+    expect(onDoorDash(list).map((p) => p.name)).toEqual(['Taco Bell', 'Sample Diner'])
+  })
+
+  it('starts switched off', () => {
+    expect(DEFAULT_SETTINGS.doorDashOnly).toBe(false)
+  })
+})
+
+describe('kept places and DoorDash', () => {
+  it('keeps the tags that name DoorDash when it slims an answer for the device', () => {
+    const [el] = slimElements([{ type: 'node', id: 9, lat: 39.16, lon: -89.76, tags: { amenity: 'restaurant', name: 'Sample Diner', 'delivery:partner': 'doordash', 'contact:doordash': 'https://www.doordash.com/store/x/', phone: '555' } }])
+    expect(el.tags).toEqual({ amenity: 'restaurant', name: 'Sample Diner', 'delivery:partner': 'doordash', 'contact:doordash': 'https://www.doordash.com/store/x/' })
+    expect(mapElements([el], { lat: 39.16, lon: -89.76 }, new Date())[0].doorDash).toBe('listed')
   })
 })
